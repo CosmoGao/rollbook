@@ -8,7 +8,7 @@
 
 ## [v0.15.0](https://github.com/CosmoGao/rollbook/releases/tag/v0.15.0)
 
-本节归档 `v0.14.0..main` 的已合并 [#80](https://github.com/CosmoGao/rollbook/pull/80)、[#81](https://github.com/CosmoGao/rollbook/pull/81)、[#82](https://github.com/CosmoGao/rollbook/pull/82)、[#83](https://github.com/CosmoGao/rollbook/pull/83)、[#84](https://github.com/CosmoGao/rollbook/pull/84)、[#85](https://github.com/CosmoGao/rollbook/pull/85)、[#86](https://github.com/CosmoGao/rollbook/pull/86)、[#87](https://github.com/CosmoGao/rollbook/pull/87)；其中 [#80](https://github.com/CosmoGao/rollbook/pull/80) 仅为 `v0.14.0` 正式发布产物证据回写，不是本版功能变更。当前处于待打 tag 状态，`v0.15.0` 正式 tag、Release（上方目标链接待打 tag 发布后生效）、GHCR 镜像 digest 与 CLI 产物尚未创建；本发布文档 PR 经 CI 与独立验收合入 `main` 后再推送 annotated tag 并核验真实产物。CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机；正式发布不等于现网已部署。详见[发布草稿](docs/release-notes-v0.15.0.md)。
+本节归档 `v0.14.0..v0.15.0` 的已合并 [#80](https://github.com/CosmoGao/rollbook/pull/80)、[#81](https://github.com/CosmoGao/rollbook/pull/81)、[#82](https://github.com/CosmoGao/rollbook/pull/82)、[#83](https://github.com/CosmoGao/rollbook/pull/83)、[#84](https://github.com/CosmoGao/rollbook/pull/84)、[#85](https://github.com/CosmoGao/rollbook/pull/85)、[#86](https://github.com/CosmoGao/rollbook/pull/86)、[#87](https://github.com/CosmoGao/rollbook/pull/87) 与发布文档 [#88](https://github.com/CosmoGao/rollbook/pull/88)；其中 [#80](https://github.com/CosmoGao/rollbook/pull/80) 仅为 `v0.14.0` 正式发布产物证据回写，[#88](https://github.com/CosmoGao/rollbook/pull/88) 为本版发布文档归档，均不是本版功能变更。正式 annotated tag `v0.15.0` 解引用提交为 `46ccc86bcdfbbfc0e0272206a8e8c1b95dc67f1c`；[Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.15.0)、多架构镜像与六平台 CLI 产物均已核验。正式镜像针：`ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`。CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机；正式发布不等于现网已部署。本段发版后证据回写位于后续 `main`，不在不可变的 `v0.15.0` tag 内。详见[发布说明](docs/release-notes-v0.15.0.md)。
 
 ### 新增
 
@@ -37,7 +37,7 @@
 - 经源码复核确认，相对 `v0.14.0` 全部改动均位于前端、静态图标、校验脚本与文档，**无新增数据库迁移**（最新迁移仍为 `018_feishu_email.sql`）、**无 Go 后端 API、权限模型或密钥方案变更**；不修改现网登录策略或身份源开关。
 - 升级前仍须停服，保存包含 SQLite 数据库及 `-wal`、`-shm` 的完整 `/data` 文件级快照，另存独立使用的 `/backups` 卷；保留原 `.env`、环境变量、`ROLLBOOK_AUTH_PEPPER` 或 `_FILE` 文件、身份源环境变量或 `_FILE` 文件以及认证配置加密所需密钥材料，并在隔离环境验证快照可恢复。完整 YAML 不含页面身份源凭据，不可替代文件级快照。
 - 回退时先停服，恢复升级前完整 `/data` 与独立 `/backups` 快照及当时的配置与密钥，再启动上一正式镜像 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`。原 pepper 丢失或更换会导致页面凭据无法解密，须先在本机运行 `rollbook auth local-login enable` 保留恢复入口，再重新填写页面凭据。
-- `v0.15.0` 当前处于待打 tag 状态，生产环境严禁使用 `main`、`latest` 或 `sha-*` 镜像；待正式 tag 流水线完成并核验固定镜像 digest 后再规划升级。CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机。
+- 生产环境升级请固定已核验的正式多架构镜像针 `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`，严禁使用 `main`、`latest` 或 `sha-*` 镜像；CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机，正式发布不等于现网已部署。
 
 ## [v0.14.0](https://github.com/CosmoGao/rollbook/releases/tag/v0.14.0)
 
