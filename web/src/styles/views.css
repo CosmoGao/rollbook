@@ -827,16 +827,64 @@
   }
 
   .asset-form-fields {
+    flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    padding: 0 4px 24px;
-    scroll-padding-bottom: 24px;
+    padding: 4px 4px 28px;
+    scroll-padding-bottom: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .form-section {
+    margin: 0;
+    padding: 14px 16px 16px;
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-bg);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .form-section legend {
+    padding: 0 6px;
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-small);
+    font-weight: 600;
+    color: var(--color-text-muted);
+    letter-spacing: 0.02em;
   }
 
   .asset-form label {
     display: block;
+    margin: 0;
     font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
     font-weight: var(--font-weight-label);
+  }
+
+  .field-label-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .required-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 6px;
+    min-height: 18px;
+    border-radius: var(--radius-badge);
+    background: var(--color-danger-subtle);
+    color: var(--color-danger-on-subtle);
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 600;
+    white-space: nowrap;
   }
 
   .asset-form input:not([type='checkbox']):not([type='radio']),
@@ -882,20 +930,52 @@
   }
 
   .form-advanced {
-    margin: 14px 0;
-    padding: 10px 12px;
+    margin: 0;
+    padding: 12px 16px;
     border: var(--border-width) solid var(--color-border);
     border-radius: var(--radius-control);
+    background: var(--color-bg);
   }
 
   .form-advanced summary {
     cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
     font-weight: var(--font-weight-label);
     color: var(--color-text);
   }
 
+  .form-advanced-id {
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-small);
+    color: var(--color-text-muted);
+    padding: 1px 6px;
+    border-radius: var(--radius-badge);
+    background: var(--color-surface);
+    border: var(--border-width) solid var(--color-border);
+    overflow-wrap: anywhere;
+  }
+
+  .form-advanced-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: var(--border-width) solid var(--color-border);
+  }
+
+  .form-reason-section {
+    padding: 12px 16px;
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+  }
+
   /* =========================================================
-     4. 待处理页（Pending + Webhook 规范表单修复）
+     4. 待处理页（Pending + 视觉新旧值 Diff + Webhook 表单）
      ========================================================= */
   .pending-toolbar .pending-batch {
     justify-content: flex-end;
@@ -909,13 +989,73 @@
     display: grid;
     gap: 6px;
     font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
   }
 
-  .proposal-diff li {
-    padding: 8px 10px;
-    background: var(--color-surface-hover);
-    border-radius: var(--radius-badge);
+  .proposal-diff li,
+  .proposal-diff-row {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding: 8px 12px;
+    background: var(--color-bg);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-control);
     overflow-wrap: anywhere;
+  }
+
+  .proposal-diff-row.is-conflict {
+    border-color: var(--color-danger-text);
+  }
+
+  .diff-field {
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+
+  .diff-sep {
+    color: var(--color-text-muted);
+  }
+
+  .diff-values {
+    display: inline-flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .diff-old {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: var(--radius-badge);
+    background: var(--color-danger-subtle);
+    color: var(--color-danger-on-subtle);
+    text-decoration: line-through;
+    overflow-wrap: anywhere;
+  }
+
+  .diff-arrow {
+    color: var(--color-text-muted);
+    font-weight: 600;
+    user-select: none;
+  }
+
+  .diff-new {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: var(--radius-badge);
+    background: var(--color-success-subtle);
+    color: var(--color-success-on-subtle);
+    text-decoration: none;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  .diff-conflict-badge {
+    margin-left: auto;
   }
 
   .webhook-alert-form {
@@ -2001,5 +2141,11 @@
 
   .settings-nav button[aria-current='page'] {
     outline: var(--border-width) solid Highlight;
+  }
+
+  .required-tag,
+  .diff-old,
+  .diff-new {
+    border: var(--border-width) solid CanvasText;
   }
 }

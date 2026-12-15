@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { useTranslation } from 'react-i18next';
+import { ChevronRight } from 'lucide-react';
 import { mountFlow, unmountFlow } from './Flow.jsx';
+import { TopologyInspector } from './components/TopologyInspector';
 import { openConfirm } from './components/ui/dialog-service';
-import { drawLayers, siteOf, isInstance, type Layers, type DrawGraph } from './topology-model.js';
+import { drawLayers, siteOf, isInstance, type LayerNode, type Layers, type DrawGraph } from './topology-model.js';
 
 type API = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Graph = {
@@ -112,6 +114,7 @@ function Topology({ api, open }: { api: API; open: (id: string, type: string) =>
   );
   const [level, setLevel] = useState<'physical' | 'virtual' | 'all'>('physical');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [inspectedId, setInspectedId] = useState<string>('');
   const [data, setData] = useState<Layers | null>(null);
   const [graph, setGraph] = useState<DrawGraph | null>(null);
   const [loading, setLoading] = useState(true);
@@ -169,6 +172,7 @@ function Topology({ api, open }: { api: API; open: (id: string, type: string) =>
       const detail = (event as CustomEvent<{ id: string; view: string }>).detail;
       if (detail?.id) {
         setFocus(detail.id);
+        setInspectedId(detail.id);
         setView(detail.view === 'impact' ? 'impact' : detail.view === 'access' ? 'access' : 'assets');
       }
     };
@@ -223,6 +227,7 @@ function Topology({ api, open }: { api: API; open: (id: string, type: string) =>
         else next.add(id);
         return next;
       });
+
     for (const currentSite of shown) {
       const hostList = data.nodes.filter(
         (n) =>
@@ -237,6 +242,44 @@ function Topology({ api, open }: { api: API; open: (id: string, type: string) =>
         const id = byID.has(host.location_id || '') ? host.location_id! : currentSite.id;
         groups.set(id, [...(groups.get(id) || []), host]);
       }
+
+      const siteServicesCount = data.nodes.filter(
+        (n) =>
+          n.type === 'service' &&
+          (currentSite.id === '__unassigned__' ? !siteOf(n, byID) : siteOf(n, byID) === currentSite.id)
+      ).length;
+
+      // 按内容估算更合理的站点卡片高度，避免小站点出现冗余大面积空白或笨重写死滚动条
+      const cardWidth = site ? 820 : 500;
+      let estimatedHeight = 96;
+      if (groups.size === 0) {
+        estimatedHeight = 148;
+      } else {
+        for (const [, hosts] of groups) {
+          estimatedHeight += 58;
+          for (let i = 0; i < hosts.length; i += 2) {
+            const pair = [hosts[i], hosts[i + 1]].filter(Boolean);
+            const rowHeight = Math.max(
+              ...pair.map((host) => {
+                const desc = descendants(host.id).filter((n) => n.id !== host.id);
+                const vmCount = desc.filter((n) => n.type === 'host' && isInstance(n.kind)).length;
+                const directSvcCount = data.nodes.filter((n) => n.type === 'service' && n.host_id === host.id).length;
+                const isOpen = expanded.has(host.id) || level !== 'physical';
+                const nameLines = Math.max(1, Math.ceil(host.name.length / (site ? 28 : 16)));
+                let h = 72 + (nameLines - 1) * 20;
+                if (isOpen && (vmCount > 0 || directSvcCount > 0)) {
+                  h += 16 + vmCount * 44 + directSvcCount * 38;
+                }
+                return h;
+              })
+            );
+            estimatedHeight += rowHeight + 8;
+          }
+        }
+      }
+      const maxCardHeight = site ? 500 : 440;
+      const cardHeight = Math.max(148, Math.min(maxCardHeight, estimatedHeight));
+
       const label = (
         <div
           className="topology-site-card nowheel nopan"
@@ -247,114 +290,176 @@ function Topology({ api, open }: { api: API; open: (id: string, type: string) =>
           onClick={(event) => event.stopPropagation()}
         >
           <header>
-            <strong>{currentSite.name}</strong>
-            <small>
+            <button
+              type="button"
+              className="topology-site-title"
+              data-node-id={currentSite.id}
+              onClick={(event) => {
+                event.stopPropagation();
+                setInspectedId(currentSite.id);
+              }}
+            >
+              <strong>{currentSite.name}</strong>
+            </button>
+            <small className="tabular-nums">
               {tx('站点', 'Site')} · {hostList.filter((n) => !isInstance(n.kind)).length}{' '}
               {tx('台设备', 'devices')} · {hostList.filter((n) => isInstance(n.kind)).length}{' '}
-              {tx('个实例', 'instances')} ·{' '}
-              {
-                data.nodes.filter(
-                  (n) =>
-                    n.type === 'service' &&
-                    (currentSite.id === '__unassigned__' ? !siteOf(n, byID) : siteOf(n, byID) === currentSite.id)
-                ).length
-              }{' '}
-              {tx('个服务', 'services')}
+              {tx('个实例', 'instances')} · {siteServicesCount} {tx('个服务', 'services')}
             </small>
           </header>
           <div className="topology-site-scroll">
-            {[...groups].map(([locationID, hosts]) => (
-              <section key={locationID}>
-                <h3>{byID.get(locationID)?.name || currentSite.name}</h3>
-                <div className="topology-host-grid">
-                  {hosts.map((host) => {
-                    const descendantsList = descendants(host.id);
-                    const virtual = descendantsList.filter((n) => n.type === 'host' && isInstance(n.kind));
-                    const services = descendantsList.filter((n) => n.type === 'service');
-                    const isOpen = expanded.has(host.id) || level !== 'physical';
-                    return (
-                      <div className="topology-host-card" key={host.id}>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggle(host.id);
-                          }}
-                          aria-expanded={isOpen}
-                        >
-                          <strong>{host.name}</strong>
-                          <small>
-                            {kindName(host.kind)}
-                            {host.ip ? ' · ' + host.ip : ''} · {virtual.length} {tx('个实例', 'instances')} ·{' '}
-                            {services.length} {tx('个服务', 'services')}
-                          </small>
-                        </button>
-                        <button
-                          type="button"
-                          className="ghost"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            open(host.id, 'host');
-                          }}
-                        >
-                          {tx('查看', 'View')}
-                        </button>
-                        {isOpen && (
-                          <div className="topology-host-children">
-                            {virtual.map((vm) => (
-                              <div key={vm.id}>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    toggle(vm.id);
-                                  }}
-                                >
-                                  {vm.name} · {kindName(vm.kind)}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="ghost"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    open(vm.id, 'host');
-                                  }}
-                                >
-                                  {tx('查看', 'View')}
-                                </button>
-                                {(level === 'all' || expanded.has(vm.id)) && (
-                                  <small>
-                                    {descendants(vm.id)
-                                      .filter((n) => n.type === 'service')
-                                      .map((n) => n.name)
-                                      .join('、')}
-                                  </small>
+            {groups.size === 0 ? (
+              <p className="topology-site-empty muted">{tx('该站点暂无设备或实例', 'No devices or instances in this site')}</p>
+            ) : (
+              [...groups].map(([locationID, hosts]) => (
+                <section key={locationID}>
+                  <h3>{byID.get(locationID)?.name || currentSite.name}</h3>
+                  <div className="topology-host-grid">
+                    {hosts.map((host) => {
+                      const descendantsList = descendants(host.id).filter((n) => n.id !== host.id);
+                      const virtual = descendantsList.filter((n) => n.type === 'host' && isInstance(n.kind));
+                      const services = descendantsList.filter((n) => n.type === 'service');
+                      const directServices = data.nodes.filter((n) => n.type === 'service' && n.host_id === host.id);
+                      const hasChildren = virtual.length > 0 || directServices.length > 0;
+                      const isOpen = expanded.has(host.id) || level !== 'physical';
+                      return (
+                        <div className="topology-host-card" key={host.id} data-node-id={host.id}>
+                          <div className="topology-host-row">
+                            <button
+                              type="button"
+                              className="topology-host-trigger"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setInspectedId(host.id);
+                              }}
+                            >
+                              <span className="topology-host-head">
+                                <strong>{host.name}</strong>
+                                <span className="topology-kind-pill">{kindName(host.kind)}</span>
+                              </span>
+                              <span className="topology-host-meta">
+                                {host.ip && <span className="mono topology-host-ip">{host.ip}</span>}
+                                {virtual.length > 0 && (
+                                  <span className="topology-count-chip tabular-nums">
+                                    {virtual.length} {tx('实例', 'VMs')}
+                                  </span>
                                 )}
-                              </div>
-                            ))}
-                            {(level === 'all' || expanded.has(host.id)) &&
-                              data.nodes
-                                .filter((n) => n.type === 'service' && n.host_id === host.id)
-                                .map((n) => (
-                                  <button
-                                    key={n.id}
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setFocus(n.id);
-                                    }}
-                                  >
-                                    {n.name} · {tx('服务', 'Service')}
-                                  </button>
-                                ))}
+                                {services.length > 0 && (
+                                  <span className="topology-count-chip tabular-nums">
+                                    {services.length} {tx('服务', 'svc')}
+                                  </span>
+                                )}
+                              </span>
+                            </button>
+                            {hasChildren && (
+                              <button
+                                type="button"
+                                className="topology-expand-btn"
+                                aria-expanded={isOpen}
+                                aria-label={
+                                  isOpen
+                                    ? tx(`收起 ${host.name}`, `Collapse ${host.name}`)
+                                    : tx(`展开 ${host.name}`, `Expand ${host.name}`)
+                                }
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggle(host.id);
+                                }}
+                              >
+                                <ChevronRight size={16} aria-hidden="true" />
+                              </button>
+                            )}
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
+                          {isOpen && hasChildren && (
+                            <div className="topology-host-children">
+                              {virtual.map((vm) => {
+                                const vmServices = descendants(vm.id).filter((n) => n.type === 'service');
+                                const vmOpen = level === 'all' || expanded.has(vm.id);
+                                return (
+                                  <div className="topology-child-block" key={vm.id}>
+                                    <div className="topology-child-row" data-node-id={vm.id}>
+                                      <button
+                                        type="button"
+                                        className="topology-child-trigger"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setInspectedId(vm.id);
+                                        }}
+                                      >
+                                        <span className="topology-child-name">{vm.name}</span>
+                                        <span className="topology-kind-pill">{kindName(vm.kind)}</span>
+                                        {vm.ip && <span className="mono topology-child-ip">{vm.ip}</span>}
+                                        {vmServices.length > 0 && (
+                                          <span className="topology-count-chip tabular-nums">
+                                            {vmServices.length} {tx('服务', 'svc')}
+                                          </span>
+                                        )}
+                                      </button>
+                                      {vmServices.length > 0 && (
+                                        <button
+                                          type="button"
+                                          className="topology-expand-btn topology-expand-btn-sm"
+                                          aria-expanded={vmOpen}
+                                          aria-label={
+                                            vmOpen
+                                              ? tx(`收起 ${vm.name}`, `Collapse ${vm.name}`)
+                                              : tx(`展开 ${vm.name}`, `Expand ${vm.name}`)
+                                          }
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            toggle(vm.id);
+                                          }}
+                                        >
+                                          <ChevronRight size={14} aria-hidden="true" />
+                                        </button>
+                                      )}
+                                    </div>
+                                    {vmOpen && vmServices.length > 0 && (
+                                      <div className="topology-child-services">
+                                        {vmServices.map((svc) => (
+                                          <button
+                                            key={svc.id}
+                                            type="button"
+                                            className="topology-service-item"
+                                            data-node-id={svc.id}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setInspectedId(svc.id);
+                                            }}
+                                          >
+                                            <span>{svc.name}</span>
+                                            <small>{tx('服务', 'Service')}</small>
+                                          </button>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                              {directServices.map((svc) => (
+                                <button
+                                  key={svc.id}
+                                  type="button"
+                                  className="topology-service-item"
+                                  data-node-id={svc.id}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setInspectedId(svc.id);
+                                  }}
+                                >
+                                  <span>{svc.name}</span>
+                                  <small>{tx('服务', 'Service')}</small>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))
+            )}
           </div>
         </div>
       );
@@ -363,8 +468,8 @@ function Topology({ api, open }: { api: API; open: (id: string, type: string) =>
         name: currentSite.name,
         type: 'location',
         label,
-        width: site ? 800 : 460,
-        height: 390,
+        width: cardWidth,
+        height: cardHeight,
       });
     }
     const edges = new Map<string, { from: string; to: string; kind: string; count: number }>();
@@ -404,6 +509,7 @@ function Topology({ api, open }: { api: API; open: (id: string, type: string) =>
       return;
     }
     if (view === 'access') {
+      setGraph(null);
       api<Graph>(
         '/api/' + (selected.type === 'host' ? 'hosts' : 'services') + '/' + encodeURIComponent(focus) + '/topology?view=access&depth=1'
       )
@@ -425,6 +531,7 @@ function Topology({ api, open }: { api: API; open: (id: string, type: string) =>
           if (token === request.current) setError(String(e));
         });
     } else {
+      setGraph(null);
       api<Impact>(
         '/api/' + (selected.type === 'host' ? 'hosts' : 'services') + '/' + encodeURIComponent(focus) + '/impact?recursive=1'
       )
@@ -472,30 +579,66 @@ function Topology({ api, open }: { api: API; open: (id: string, type: string) =>
     }
   }, [data, site, level, expanded, focus, view, byID, grouped]);
 
+  const viewportKey = `${view}|${site}|${focus}`;
+
   useEffect(() => {
-    unmountFlow();
     if (graph && canvas.current) {
       mountFlow(
         canvas.current,
         graph,
-        (id, type) => {
-          setFocus(id);
-          if (view === 'assets' && (type === 'host' || type === 'location')) {
-            setExpanded((previous) => {
-              const next = new Set(previous);
-              if (next.has(id)) next.delete(id);
-              else next.add(id);
-              return next;
-            });
-          } else {
-            open(id, type);
-          }
+        (id) => {
+          setInspectedId(id);
         },
-        'LR'
+        'LR',
+        viewportKey
       );
+    } else {
+      unmountFlow();
     }
+  }, [graph, viewportKey]);
+
+  useEffect(() => {
     return () => unmountFlow();
-  }, [graph, view]);
+  }, []);
+
+  // 轻量同步选中高亮属性，不重新挂载 ReactFlow，保留滚动与缩放视口
+  useEffect(() => {
+    const container = canvas.current;
+    if (!container) return;
+    container.querySelectorAll<HTMLElement>('[data-inspected="true"]').forEach((el) => {
+      el.removeAttribute('data-inspected');
+    });
+    if (!inspectedId) return;
+    const escaped = CSS.escape(inspectedId);
+    container.querySelectorAll<HTMLElement>(`[data-node-id="${escaped}"], .react-flow__node[data-id="${escaped}"]`).forEach((el) => {
+      el.setAttribute('data-inspected', 'true');
+    });
+  }, [inspectedId, graph]);
+
+  const inspectedNode = useMemo<LayerNode | null>(() => {
+    if (!inspectedId) return null;
+    if (inspectedId === '__unassigned__') {
+      return {
+        id: '__unassigned__',
+        name: tx('未归属站点', 'Unassigned site'),
+        type: 'location',
+        kind: '站点',
+      };
+    }
+    const found = byID.get(inspectedId);
+    if (found) return found;
+    const fallback = graph?.details.find((item) => item.id === inspectedId);
+    if (!fallback) return null;
+    const type = (['location', 'host', 'service', 'endpoint'].includes(fallback.type)
+      ? fallback.type
+      : 'host') as LayerNode['type'];
+    return {
+      id: fallback.id,
+      name: fallback.name,
+      type,
+      kind: fallback.kind,
+    };
+  }, [inspectedId, byID, graph, en]);
 
   const updateURL = (nextSite = site, nextFocus = focus, nextView = view) => {
     const params = new URLSearchParams();
@@ -544,8 +687,8 @@ function Topology({ api, open }: { api: API; open: (id: string, type: string) =>
         <h1>{tx('拓扑', 'Topology')}</h1>
         <p className="muted">
           {tx(
-            '选择站点并逐层展开；点击主机展开子资产，选择聚焦对象查看访问或影响。',
-            'Choose a site and expand its assets. Select a focus for access or impact.'
+            '选择站点并逐层展开；点击任意节点在右侧检视详情与跳转访问链或影响面。',
+            'Choose a site and expand assets; click any node to inspect details, access paths, or impact.'
           )}
         </p>
       </div>
@@ -626,7 +769,43 @@ function Topology({ api, open }: { api: API; open: (id: string, type: string) =>
       {!loading && !error && view === 'assets' && !graph?.details.length && (
         <div className="empty">{tx('该站点暂无资产', 'No assets at this site')}</div>
       )}
-      <div ref={canvas} className="flow-container topology-flow" />
+      <div className={'topology-workspace' + (inspectedNode ? ' has-inspector' : '')}>
+        <div ref={canvas} className="flow-container topology-flow" />
+        {inspectedNode && (
+          <TopologyInspector
+            node={inspectedNode}
+            allNodes={data?.nodes || []}
+            byID={byID}
+            en={en}
+            onClose={() => setInspectedId('')}
+            onSelectNode={(id) => setInspectedId(id)}
+            onOpenDetail={(id, type) => open(id, type)}
+            onFocusNode={(id, type) => {
+              if (type === 'location') {
+                const targetSite = byID.get(id)?.kind === '站点' ? id : siteOf(byID.get(id)!, byID) || '';
+                setSite(targetSite);
+                setFocus('');
+                setView('assets');
+                updateURL(targetSite, '', 'assets');
+              } else {
+                setFocus(id);
+                setView('assets');
+                updateURL(site, id, 'assets');
+              }
+            }}
+            onViewAccess={(id) => {
+              setFocus(id);
+              setView('access');
+              updateURL(site, id, 'access');
+            }}
+            onViewImpact={(id) => {
+              setFocus(id);
+              setView('impact');
+              updateURL(site, id, 'impact');
+            }}
+          />
+        )}
+      </div>
     </>
   );
 }

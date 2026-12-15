@@ -314,6 +314,7 @@ test('Phase 1B 核心业务视图专项回归：表头字阶、待处理间距�
       // Agent 接入：Client Tab 切换器 + Key 元信息行保持 flex 间距（不被 .row-main small 覆盖）
       await page.goto('http://rollbook.test/agent');
       await page.locator('.agent-client-tabs').waitFor();
+      await page.locator('.key-meta-line').first().waitFor();
       const keyMetaStyles = await page.locator('.key-meta-line').evaluateAll((els) =>
         els.map((el) => {
           const s = getComputedStyle(el);

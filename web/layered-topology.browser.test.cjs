@@ -10,7 +10,7 @@ test('分层画布在真实规模下筛选、展开、访问与影响',async()=>
  try{
   const page=await browser.newPage({viewport:{width:1280,height:720},locale:'zh-CN'});page.setDefaultTimeout(8000);
   const nodes=[{id:'location:beijing',name:'北京家',type:'location',kind:'站点'},{id:'location:xianghe',name:'香河',type:'location',kind:'站点'},{id:'location:rack',name:'主卧机柜',type:'location',kind:'机柜',parent_id:'location:beijing'}];
-  for(let i=0;i<29;i++)nodes.push({id:'host:h'+i,name:i===0?'Proxmox VE '+'long-name-'.repeat(12):'主机 '+i,type:'host',kind:i===0?'物理机':i===1?'虚拟机':'NAS',location_id:i<15?'location:rack':'location:xianghe',...(i===1?{parent_id:'host:h0'}:{})});
+  for(let i=0;i<29;i++)nodes.push({id:'host:h'+i,name:i===0?'Proxmox VE '+'long-name-'.repeat(12):'主机 '+i,type:'host',kind:i===0?'物理机':i===1?'虚拟机':'NAS',ip:i===0?'10.10.0.10':i===1?'10.10.0.11':undefined,location_id:i<15?'location:rack':'location:xianghe',...(i===1?{parent_id:'host:h0'}:{})});
   for(let i=0;i<41;i++)nodes.push({id:'service:s'+i,name:i===0?'Immich':'服务 '+i,type:'service',host_id:i===0?'host:h1':'host:h'+(i%29)});
   for(let i=0;i<24;i++)nodes.push({id:'endpoint:e'+i,name:'入口 '+i,type:'endpoint',host_id:'service:s'+i,url:i===0?'https://photos.invalid':'https://example.invalid/'+i});
   const edges=Array.from({length:97},(_,i)=>({from:'service:s'+(i%41),to:'service:s'+((i+1)%41),kind:'依赖'}));
@@ -51,7 +51,7 @@ test('分层画布在真实规模下筛选、展开、访问与影响',async()=>
   assert.ok(await cardScroll.evaluate(el=>el.scrollTop)>=30);
   await cardScroll.evaluate(el=>el.scrollTop=0);
   await cardScroll.press('PageDown');
-  assert.ok(await cardScroll.evaluate(el=>el.scrollTop>=el.clientHeight*.8));
+  assert.ok(await cardScroll.evaluate(el=>el.scrollTop>0&&el.scrollTop>=Math.min(el.scrollHeight-el.clientHeight-1,el.clientHeight*.8)));
   await cardScroll.press('PageUp');
   assert.equal(await cardScroll.evaluate(el=>el.scrollTop),0);
   await cardScroll.press('End');
@@ -78,15 +78,28 @@ test('分层画布在真实规模下筛选、展开、访问与影响',async()=>
   assert.ok(await page.locator('.content').evaluate(el=>Math.abs(el.getBoundingClientRect().right-innerWidth)<2));
   await page.locator('.topology-flow .react-flow__controls-zoomin').click();
   assert.notEqual(await viewport.getAttribute('style'),zoomBefore);
-  const hostName=page.locator('.topology-host-card>button strong').first();
+  // 去除每台主机下方全宽粗框「查看」按钮；点击卡片滑出右侧检视抽屉
+  assert.equal(await page.locator('.topology-host-card .ghost').count(),0);
+  const hostName=page.locator('.topology-host-card .topology-host-trigger strong').first();
   assert.ok(Number.parseFloat(await hostName.evaluate(el=>getComputedStyle(el).fontSize))>=14);
   assert.equal(await hostName.evaluate(el=>getComputedStyle(el).textOverflow),'clip');
   assert.ok(await hostName.evaluate(el=>el.getBoundingClientRect().height>Number.parseFloat(getComputedStyle(el).lineHeight)));
   for(const button of await page.locator('.sidebar-foot button').all())assert.ok(Number.parseFloat(await button.evaluate(el=>getComputedStyle(el).fontSize))>=14);
-  await page.locator('.topology-host-card > button').filter({hasText:'Proxmox VE'}).click();await page.locator('.topology-host-children').filter({hasText:'主机 1'}).waitFor();await page.screenshot({path:path.join(__dirname,'screenshots','v2ri-60-expanded.png')});
+  await page.locator('.topology-host-card').filter({hasText:'Proxmox VE'}).locator('.topology-expand-btn').click();
+  await page.locator('.topology-host-children').filter({hasText:'主机 1'}).waitFor();await page.screenshot({path:path.join(__dirname,'screenshots','v2ri-60-expanded.png')});
+  // 点击节点卡片打开右侧 Inspector Drawer，不阻塞点击切换其他节点且支持 Escape 退出
+  await page.locator('.topology-host-card').filter({hasText:'Proxmox VE'}).locator('.topology-host-trigger').click();
+  const inspector=page.locator('aside.topology-inspector');
+  await inspector.waitFor({state:'visible'});
+  assert.match(await inspector.innerText(),/Proxmox VE[\s\S]*10\.10\.0\.10/);
+  await inspector.getByRole('button',{name:/主机 1/}).click();
+  await inspector.getByRole('heading',{name:'主机 1'}).waitFor();
+  assert.match(await inspector.innerText(),/10\.10\.0\.11/);
+  await page.keyboard.press('Escape');
+  await inspector.waitFor({state:'detached'});
   await cardScroll.evaluate(el=>el.scrollTop=el.scrollHeight);
   assert.ok(await cardScroll.evaluate(el=>el.scrollTop+el.clientHeight>=el.scrollHeight-1));
-  const child=page.locator('.topology-host-children button').filter({hasText:'主机 1'}).first();
+  const child=page.locator('.topology-host-children .topology-child-trigger').filter({hasText:'主机 1'}).first();
   assert.ok(Number.parseFloat(await child.evaluate(el=>getComputedStyle(el).fontSize))>=14);
   await child.focus();assert.equal(await child.evaluate(el=>el===document.activeElement),true);
   await page.setViewportSize({width:390,height:844});

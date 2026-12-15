@@ -126,6 +126,10 @@ export function openObject(id: string, type?: string) {
 
 const assetForm = (type: string) => openAssetForm(type, null, api, t, enumLabel, types, openObject);
 
+export function openNewAsset(type = 'host') {
+  assetForm(type);
+}
+
 export function resolveMenuView(view: string): string {
   if (['pending', 'unverified', 'outdated'].includes(view)) return 'pendingHub';
   if (['services', 'sites', 'hosts', 'networks'].includes(view)) return 'assets';

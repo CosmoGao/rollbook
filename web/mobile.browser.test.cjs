@@ -56,8 +56,12 @@ test('390px 搜索、查看详情、复制 IP、退出，页面没有横向溢�
   await hostCard.getByRole('button',{name:'复制 192.0.2.126'}).click();
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'192.0.2.126');
   assert.equal(await page.getByRole('heading',{name:'资产维护'}).count(),1);
-  await page.locator('#mobile-search input').fill('126');
-  await page.locator('#mobile-search button').click();
+  await page.locator('#mobile-search').click();
+  const palette=page.locator('.command-palette');
+  await palette.waitFor({state:'visible'});
+  await palette.locator('.command-palette-input').fill('126');
+  await palette.getByRole('option',{name:/测试主机/}).waitFor();
+  await palette.locator('.command-palette-full-search').click();
   await page.getByText('测试主机').first().waitFor();
   await page.locator('.search-box').waitFor();
   await page.locator('.card').first().click();

@@ -2,12 +2,13 @@ import React, { useState } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { Button } from './components/ui/button';
+import { Badge } from './components/ui/badge';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Tabs, SkeletonRows } from './components/ui/catalog';
 import { openPrompt } from './components/ui/dialog-service';
 import { showToast } from './components/ui/toast';
 import { useTranslation } from 'react-i18next';
-import { proposalDiff, proposalTitle } from './proposal-summary';
+import { proposalDiffItems, proposalTitle } from './proposal-summary';
 import { queryClient } from './lib/query-client';
 import { typeLabel } from './lib/field-labels';
 
@@ -313,8 +314,55 @@ function Pending({
                       </p>
                     )}
                     <ul className="proposal-diff">
-                      {proposalDiff(item, en).map((line, index) => (
-                        <li key={index}>{line}</li>
+                      {proposalDiffItems(item, en).map((entry, index) => (
+                        <li
+                          key={`${entry.key}-${index}`}
+                          className={'proposal-diff-row' + (entry.conflict ? ' is-conflict' : '')}
+                          data-diff-kind={entry.kind}
+                        >
+                          {entry.kind === 'empty' ? (
+                            <span className="muted">{entry.label}</span>
+                          ) : entry.kind === 'delete' ? (
+                            <>
+                              <span className="diff-field">{entry.label}</span>
+                              <span className="diff-sep" aria-hidden="true">
+                                {' '}
+                              </span>
+                              <span className="diff-values">
+                                <del className={'diff-old' + (entry.mono ? ' mono' : '')}>{entry.oldValue}</del>
+                              </span>
+                            </>
+                          ) : entry.kind === 'create' ? (
+                            <>
+                              <span className="diff-field">{entry.label}</span>
+                              <span className="diff-sep" aria-hidden="true">
+                                {': '}
+                              </span>
+                              <span className="diff-values">
+                                <ins className={'diff-new' + (entry.mono ? ' mono' : '')}>{entry.newValue}</ins>
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="diff-field">{entry.label}</span>
+                              <span className="diff-sep" aria-hidden="true">
+                                {': '}
+                              </span>
+                              <span className="diff-values">
+                                <del className={'diff-old' + (entry.mono ? ' mono' : '')}>{entry.oldValue}</del>
+                                <span className="diff-arrow" aria-hidden="true">
+                                  {' → '}
+                                </span>
+                                <ins className={'diff-new' + (entry.mono ? ' mono' : '')}>{entry.newValue}</ins>
+                              </span>
+                              {entry.conflict && (
+                                <Badge tone="danger" className="diff-conflict-badge">
+                                  {en ? 'Conflict' : '冲突'}
+                                </Badge>
+                              )}
+                            </>
+                          )}
+                        </li>
                       ))}
                     </ul>
                     <div className="controls">

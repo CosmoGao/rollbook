@@ -125,6 +125,7 @@ test('网页重复登记 IP 时显示占用主机',async()=>{
   await page.locator('.asset-type-select').selectOption('ip');
   await page.getByRole('button',{name:'新建'}).click();
   const form=page.locator('.asset-form');
+  await form.locator('.form-advanced summary').click();
   await form.locator('label').filter({hasText:'ID（可修改）'}).locator('input').fill('ip:duplicate');
   await form.locator('label').filter({hasText:'名称'}).locator('input').fill('重复 IP');
   await form.locator('label').filter({hasText:'地址'}).first().locator('input').fill('192.0.2.5');

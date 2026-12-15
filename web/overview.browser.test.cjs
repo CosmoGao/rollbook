@@ -57,6 +57,8 @@ test('总览去重区块、轻文字链、等宽排版、角标与顶栏搜索�
   if(screenshotDir){fs.mkdirSync(screenshotDir,{recursive:true});await page.screenshot({path:path.join(screenshotDir,'v2ri-63-overview-1280x720.png'),animations:'disabled'});}
   await page.locator('.overview-task-row').first().click();
   await page.getByText('系统版本: 8.3 → 8.4').waitFor();
+  assert.equal((await page.locator('.proposal-diff del.diff-old').first().innerText()).trim(),'8.3');
+  assert.equal((await page.locator('.proposal-diff ins.diff-new').first().innerText()).trim(),'8.4');
   assert.equal(await page.locator('pre.diff').count(),0);
   await page.locator('.sidebar #nav button[data-view=overview]').click();
   await page.locator('.overview-site').first().getByRole('button',{name:'看拓扑'}).click();
@@ -68,9 +70,12 @@ test('总览去重区块、轻文字链、等宽排版、角标与顶栏搜索�
   assert.equal(new URL(page.url()).searchParams.get('tab'),'unverified');
   assert.equal(await page.locator('.row .check-row').count(),3);
   await page.locator('.sidebar #nav button[data-view=overview]').click();
-  // 通过顶栏搜索直达全局搜索页
-  await page.locator('.top-search input').fill('Immich');
-  await page.locator('.top-search input').press('Enter');
+  // 通过顶栏搜索触发 Command Palette 并直达全局搜索页
+  await page.locator('.top-search').click();
+  const palette=page.locator('.command-palette');
+  await palette.waitFor({state:'visible'});
+  await palette.locator('.command-palette-input').fill('Immich');
+  await palette.locator('.command-palette-full-search').click();
   assert.equal(new URL(page.url()).pathname,'/search');
   assert.equal(await page.locator('.search-box input').inputValue(),'Immich');
   await page.close();

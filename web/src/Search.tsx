@@ -86,7 +86,7 @@ function Search({
   const { i18n } = useTranslation();
   const en = i18n.language.startsWith('en');
   const [term, setTerm] = useState(initialTerm);
-  const [debounced, setDebounced] = useState('');
+  const [debounced, setDebounced] = useState(() => initialTerm.trim());
   const [typeFilter, setTypeFilter] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
