@@ -1,3 +1,5 @@
+import { fieldLabel } from './lib/field-labels';
+
 export type Proposal = { id: string; name?: string; fields?: Record<string, any> };
 
 export type ProposalDiffKind = 'create' | 'update' | 'delete' | 'empty';
@@ -150,7 +152,15 @@ const parse = (value: unknown): Record<string, any> => {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, any>) : {};
 };
 
-const label = (key: string, en: boolean) => labels[key]?.[en ? 1 : 0] || key.replace(/_json$/, '').replaceAll('_', ' ');
+const label = (key: string, en: boolean) => {
+  const normalized = key.startsWith('fields.') ? key.slice('fields.'.length) : key;
+  return labels[normalized]?.[en ? 1 : 0] || fieldLabel(normalized, en);
+};
+
+export function proposalConflictLabels(conflicts: unknown, en = false): string[] {
+  if (!Array.isArray(conflicts)) return [];
+  return Array.from(new Set(conflicts.map((item) => label(String(item), en)).filter(Boolean)));
+}
 
 const display = (value: unknown, en: boolean): string => {
   if (value === null || value === undefined || value === '') return en ? 'Empty' : '空';

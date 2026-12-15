@@ -3,6 +3,7 @@
 const FIELD_LABELS: Record<string, [string, string]> = {
   // 基础对象与审计字段
   id: ['对象 ID', 'ID'],
+  object: ['整个对象', 'Object'],
   type: ['类型', 'Type'],
   name: ['名称', 'Name'],
   rev: ['修订版本', 'Revision'],
@@ -114,6 +115,7 @@ const TYPE_LABELS: Record<string, [string, string]> = {
   note: ['笔记', 'Note'],
   change: ['变更', 'Change'],
   context: ['共享上下文', 'Shared context'],
+  api_key: ['API Key', 'API Key'],
 };
 
 const ACTION_LABELS: Record<string, [string, string]> = {
@@ -121,19 +123,26 @@ const ACTION_LABELS: Record<string, [string, string]> = {
   update: ['修改', 'Update'],
   delete: ['删除', 'Delete'],
   verify: ['核实', 'Verify'],
+  mark_verified: ['标记核实', 'Verified'],
   offline: ['停用', 'Deactivate'],
+  host_offline: ['停用主机', 'Host deactivated'],
   restore: ['恢复', 'Restore'],
+  host_restore: ['恢复主机', 'Host restored'],
   approve: ['批准', 'Approve'],
   reject: ['驳回', 'Reject'],
   import: ['导入', 'Import'],
   note: ['添加笔记', 'Add note'],
+  record_note: ['添加笔记', 'Note added'],
+  put_context: ['更新上下文', 'Update context'],
+  revoke_key: ['吊销 Key', 'Key revoked'],
   propose: ['提议变更', 'Propose'],
 };
 
 export function fieldLabel(key: string, en = false): string {
-  const entry = FIELD_LABELS[key];
+  const normalized = key.startsWith('fields.') ? key.slice('fields.'.length) : key;
+  const entry = FIELD_LABELS[normalized];
   if (entry) return entry[en ? 1 : 0];
-  return key.replace(/_json$/, '').replaceAll('_', ' ');
+  return normalized.replace(/_json$/, '').replaceAll('_', ' ');
 }
 
 export function typeLabel(type: string, en = false): string {
@@ -153,16 +162,23 @@ export function actionTone(action: string): 'neutral' | 'success' | 'warning' | 
     case 'create':
     case 'approve':
     case 'restore':
+    case 'host_restore':
     case 'verify':
+    case 'mark_verified':
       return 'success';
     case 'delete':
     case 'reject':
     case 'offline':
+    case 'host_offline':
+    case 'revoke_key':
       return 'danger';
     case 'propose':
       return 'warning';
     case 'update':
     case 'import':
+    case 'note':
+    case 'record_note':
+    case 'put_context':
       return 'info';
     default:
       return 'neutral';
