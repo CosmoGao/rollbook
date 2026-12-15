@@ -1,8 +1,9 @@
 import React, { useId, useState } from 'react';
 import { createRoot, Root } from 'react-dom/client';
-import { QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { QueryClientProvider, useQueries, useQuery } from '@tanstack/react-query';
 import { Button } from './components/ui/button';
 import { StatusBadge } from './components/ui/badge';
+import { CopyButton } from './components/ui/copy-button';
 import { Tabs, CatalogTable, SkeletonRows } from './components/ui/catalog';
 import { HostTree, TreeAsset } from './components/HostTree';
 import { useTranslation } from 'react-i18next';
@@ -50,7 +51,7 @@ const types: Record<string, string> = {
   credential: '凭据引用',
   note: '笔记',
 };
-const tabs = ['location', 'host', 'network', 'service'];
+const tabs = ['location', 'host', 'network', 'service'] as const;
 
 function LocationCard({
   item,
@@ -155,19 +156,26 @@ function Assets({
   const [view, setView] = useState(initialView);
   const [kind, setKind] = useState('');
   const [site, setSite] = useState('');
-  const query = useQuery({
+
+  const mainTabIndex = tabs.indexOf(type as (typeof tabs)[number]);
+  const tabQueries = useQueries({
+    queries: tabs.map((tabType) => ({
+      queryKey: ['assets', tabType],
+      queryFn: () => api<Asset[]>('/api/browse?type=' + tabType),
+    })),
+  });
+  const otherQuery = useQuery({
     queryKey: ['assets', type],
     queryFn: () => api<Asset[]>('/api/browse?type=' + type),
+    enabled: mainTabIndex === -1,
   });
+  const query = mainTabIndex >= 0 ? tabQueries[mainTabIndex] : otherQuery;
+  const sitesQuery = tabQueries[0];
+
   const searchQuery = useQuery({
     queryKey: ['asset-search', search],
     queryFn: () => api<Asset[]>('/api/search?q=' + encodeURIComponent(search.trim())),
     enabled: type === 'host' && !!search.trim(),
-  });
-  const sitesQuery = useQuery({
-    queryKey: ['asset-sites'],
-    queryFn: () => api<Asset[]>('/api/browse?type=location'),
-    enabled: type === 'host',
   });
   const treeEnabled = type === 'host' && view === 'tree';
   const services = useQuery({
@@ -196,6 +204,7 @@ function Assets({
           .toLocaleLowerCase()
           .includes(search.toLocaleLowerCase())
   );
+
   const locationTree = (entries: Asset[]) => {
     const seen = new Set<string>();
     const node = (item: Asset, depth = 0): React.ReactNode => {
@@ -219,12 +228,23 @@ function Assets({
     return (
       <div className="asset-location-grid">
         {entries
-          .filter((item) => !item.fields?.parent_id || !entries.some((parent) => parent.id === item.fields?.parent_id))
+          .filter(
+            (item) => !item.fields?.parent_id || !entries.some((parent) => parent.id === item.fields?.parent_id)
+          )
           .map((item) => node(item))}
         {entries.filter((item) => !seen.has(item.id)).map((item) => node(item))}
       </div>
     );
   };
+
+  const ipColHeader = type === 'network' ? 'CIDR' : en ? 'Primary IP' : '主 IP';
+  const colHeaders = [
+    en ? 'Name' : '名称',
+    en ? 'Kind' : '类别',
+    en ? 'Site' : '站点',
+    ipColHeader,
+    en ? 'Status' : '状态',
+  ];
 
   return (
     <>
@@ -239,9 +259,13 @@ function Assets({
         </div>
         <Button onClick={() => onCreate(type)}>{en ? 'New' : '新建'}</Button>
       </div>
-      <div className="asset-shortcuts">
+      <div className="asset-shortcuts asset-type-bar">
         <Tabs
-          items={tabs.map((value) => ({ value, label: label(value) }))}
+          items={tabs.map((value, index) => ({
+            value,
+            label: label(value),
+            count: tabQueries[index].isSuccess ? tabQueries[index].data.length : undefined,
+          }))}
           value={type}
           onChange={(value) => {
             setType(value);
@@ -249,6 +273,27 @@ function Assets({
             setSearch('');
           }}
         />
+        <select
+          className={'asset-type-select' + (mainTabIndex === -1 ? ' is-active' : '')}
+          aria-label={en ? 'Other asset types' : '其他资产类型'}
+          value={mainTabIndex >= 0 ? '' : type}
+          onChange={(event) => {
+            if (event.target.value) {
+              setType(event.target.value);
+              setView('list');
+              setSearch('');
+            }
+          }}
+        >
+          <option value="">{en ? 'Other types' : '其他类型'}</option>
+          {Object.entries(types)
+            .filter(([key]) => !tabs.includes(key as (typeof tabs)[number]))
+            .map(([key]) => (
+              <option key={key} value={key}>
+                {label(key)}
+              </option>
+            ))}
+        </select>
       </div>
       <div className="filter-toolbar asset-toolbar">
         <div className="filter-fields">
@@ -297,7 +342,7 @@ function Assets({
               >
                 <option value="">{en ? 'All sites' : '全部站点'}</option>
                 {(sitesQuery.data || [])
-                  .filter((item) => item.kind === '站点')
+                  .filter((item) => item.kind === '站点' || item.fields?.kind === '站点')
                   .map((item) => (
                     <option value={item.id} key={item.id}>
                       {item.name}
@@ -307,27 +352,6 @@ function Assets({
               </select>
             </>
           )}
-          <select
-            className="asset-type-select"
-            aria-label={en ? 'Other asset types' : '其他资产类型'}
-            value={tabs.includes(type) ? '' : type}
-            onChange={(event) => {
-              if (event.target.value) {
-                setType(event.target.value);
-                setView('list');
-                setSearch('');
-              }
-            }}
-          >
-            <option value="">{en ? 'Other types' : '其他类型'}</option>
-            {Object.entries(types)
-              .filter(([key]) => !tabs.includes(key))
-              .map(([key]) => (
-                <option key={key} value={key}>
-                  {label(key)}
-                </option>
-              ))}
-          </select>
           {(search || kind || site) && (
             <Button
               variant="outline"
@@ -396,15 +420,7 @@ function Assets({
           en={en}
         />
       ) : items.length ? (
-        <CatalogTable
-          headers={[
-            en ? 'Name' : '名称',
-            en ? 'Kind' : '类别',
-            en ? 'Site' : '站点',
-            en ? 'Primary IP' : '主 IP',
-            en ? 'Status' : '状态',
-          ]}
-        >
+        <CatalogTable headers={colHeaders} responsiveCards>
           {items.map((item) => {
             const statusValue = item.status || '在用';
             const statusText =
@@ -419,6 +435,10 @@ function Assets({
                   : en
                     ? 'Active'
                     : '在用';
+            const addressValue =
+              item.primary_ip ||
+              (item.type === 'network' && item.fields?.cidr ? String(item.fields.cidr) : '') ||
+              (item.type === 'ip' && item.fields?.address ? String(item.fields.address) : '');
             return (
               <tr
                 className="card"
@@ -426,16 +446,40 @@ function Assets({
                 tabIndex={0}
                 onClick={() => onOpen(item.id, item.type)}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') onOpen(item.id, item.type);
+                  if (event.key === 'Enter' && event.target === event.currentTarget) {
+                    onOpen(item.id, item.type);
+                  }
                 }}
               >
-                <td className="table-name">{item.name}</td>
-                <td>{item.kind ? enumLabel('kind', item.kind) : label(item.type) || item.type}</td>
-                <td>{item.site_name || '—'}</td>
-                <td className={item.primary_ip ? 'mono' : undefined}>
-                  {item.primary_ip || (item.type === 'host' ? (en ? 'No IP registered' : '未登记 IP') : '—')}
+                <td className="table-name asset-name-cell" data-label={colHeaders[0]}>
+                  {item.name}
                 </td>
-                <td>
+                <td className="asset-kind-cell" data-label={colHeaders[1]}>
+                  {item.kind ? enumLabel('kind', item.kind) : label(item.type) || item.type}
+                </td>
+                <td className="asset-site-cell" data-label={colHeaders[2]}>
+                  {item.site_name || '—'}
+                </td>
+                <td className="asset-ip-cell" data-label={colHeaders[3]}>
+                  {addressValue ? (
+                    <span className="ip-copy-wrap">
+                      <span className="mono">{addressValue}</span>
+                      <CopyButton
+                        value={addressValue}
+                        en={en}
+                        iconOnly
+                        revealOnHover
+                        stopPropagation
+                        ariaLabel={(en ? 'Copy ' : '复制 ') + addressValue}
+                      />
+                    </span>
+                  ) : (
+                    <span className="muted">
+                      {item.type === 'host' ? (en ? 'No IP registered' : '未登记 IP') : '—'}
+                    </span>
+                  )}
+                </td>
+                <td className="asset-status-cell" data-label={colHeaders[4]}>
                   <StatusBadge status={statusValue} label={statusText} />
                 </td>
               </tr>

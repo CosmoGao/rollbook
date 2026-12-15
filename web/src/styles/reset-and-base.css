@@ -6,6 +6,12 @@
     color: var(--color-text);
     background-color: var(--color-bg);
     font-synthesis: none;
+    /* 项目扩展装饰边框：个人设置 Danger Zone 柔和红边（纯装饰容器边，不改变 v1.0.0 规范令牌） */
+    --color-danger-border-subtle: #F3C4C4;
+  }
+
+  :root[data-theme='dark'] {
+    --color-danger-border-subtle: #6B2D2D;
   }
 
   *,
@@ -92,6 +98,10 @@
   kbd,
   .mono {
     font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
 

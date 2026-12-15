@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 
 export type DropdownMenuProps = {
@@ -46,6 +46,7 @@ export function DropdownMenu({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const openFocusTarget = useRef<'first' | 'last'>('first');
+  const [menuLeft, setMenuLeft] = useState<number | null>(null);
   const menuId = useId();
 
   useEffect(() => {
@@ -69,6 +70,43 @@ export function DropdownMenu({
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuLeft(null);
+      return;
+    }
+    // 弹出层水平碰撞检测：按首选对齐方向定位，若越界则翻转并夹紧至视口 [8px, vw - 8px]
+    const updatePosition = () => {
+      const rootEl = rootRef.current;
+      const triggerEl = triggerRef.current;
+      const menuEl = menuRef.current;
+      if (!rootEl || !triggerEl || !menuEl) return;
+
+      const margin = 8;
+      const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+      const rootRect = rootEl.getBoundingClientRect();
+      const triggerRect = triggerEl.getBoundingClientRect();
+      const menuWidth = menuEl.getBoundingClientRect().width;
+
+      let targetLeft = align === 'right' ? triggerRect.right - menuWidth : triggerRect.left;
+      if (align === 'right' && targetLeft < margin) {
+        targetLeft = triggerRect.left;
+      } else if (align === 'left' && targetLeft + menuWidth > viewportWidth - margin) {
+        targetLeft = triggerRect.right - menuWidth;
+      }
+
+      const maxLeft = Math.max(margin, viewportWidth - margin - menuWidth);
+      const clampedLeft = Math.max(margin, Math.min(targetLeft, maxLeft));
+      setMenuLeft(Number((clampedLeft - rootRect.left).toFixed(2)));
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [open, align]);
 
   useEffect(() => {
     if (!open) return;
@@ -134,6 +172,7 @@ export function DropdownMenu({
             align === 'left' ? 'dropdown-align-left' : 'dropdown-align-right',
             menuClassName
           )}
+          style={menuLeft !== null ? { left: `${menuLeft}px`, right: 'auto' } : undefined}
           onKeyDown={onMenuKeyDown}
         >
           {children}

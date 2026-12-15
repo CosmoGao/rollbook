@@ -1,14 +1,22 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { QueryClientProvider, useQueries, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { proposalTitle } from './proposal-summary';
 import { queryClient } from './lib/query-client';
 import { formatDateTime } from './lib/format';
-import { actionLabel } from './lib/field-labels';
-import { StatusBadge } from './components/ui/badge';
+import { actionLabel, actionTone } from './lib/field-labels';
+import { Badge, StatusBadge } from './components/ui/badge';
+import { Button } from './components/ui/button';
 
-type Item = { id: string; type: string; name: string; created_at?: string; fields?: Record<string, any> };
+type Item = {
+  id: string;
+  type: string;
+  name: string;
+  primary_ip?: string;
+  created_at?: string;
+  fields?: Record<string, any>;
+};
 type API = <T>(path: string) => Promise<T>;
 let root: Root | undefined;
 
@@ -23,7 +31,7 @@ export function mountOverview(
   target: Element,
   api: API,
   onNavigate: (view: string) => void,
-  onSearch: (term: string) => void,
+  _onSearch: (term: string) => void,
   onCreate: () => void,
   onSiteTopology: (siteID: string) => void
 ) {
@@ -34,7 +42,6 @@ export function mountOverview(
       <Overview
         api={api}
         onNavigate={onNavigate}
-        onSearch={onSearch}
         onCreate={onCreate}
         onSiteTopology={onSiteTopology}
       />
@@ -45,19 +52,16 @@ export function mountOverview(
 function Overview({
   api,
   onNavigate,
-  onSearch,
   onCreate,
   onSiteTopology,
 }: {
   api: API;
   onNavigate: (view: string) => void;
-  onSearch: (term: string) => void;
   onCreate: () => void;
   onSiteTopology: (siteID: string) => void;
 }) {
   const { i18n } = useTranslation();
   const en = i18n.language.startsWith('en');
-  const [term, setTerm] = useState('');
   const paths = [
     '/api/changes?state=' + encodeURIComponent('待确认'),
     '/api/assets/unverified',
@@ -104,14 +108,26 @@ function Overview({
   const hostByID = new Map(hosts.map((item) => [item.id, item]));
   const sites = locations
     .filter((item) => item.fields?.kind === '站点')
-    .map((site) => ({
-      site,
-      hosts: hosts.filter((host) => siteByLocation.get(host.fields?.location_id) === site.id),
-      uplinks: uplinks.filter((uplink) => siteByLocation.get(uplink.fields?.location_id) === site.id),
-      services: services.filter(
+    .map((site) => {
+      const siteHosts = hosts.filter((host) => siteByLocation.get(host.fields?.location_id) === site.id);
+      const siteUplinks = uplinks.filter((uplink) => siteByLocation.get(uplink.fields?.location_id) === site.id);
+      const siteServices = services.filter(
         (service) => siteByLocation.get(hostByID.get(service.fields?.host_id)?.fields?.location_id) === site.id
-      ),
-    }));
+      );
+      const uplinkIP = siteUplinks.map((u) => u.fields?.public_ipv4_addr).find(Boolean) || '';
+      const entryIP = uplinkIP
+        ? ''
+        : siteHosts.find((h) => h.fields?.kind === '网络设备' && h.primary_ip)?.primary_ip ||
+          siteHosts.find((h) => h.primary_ip)?.primary_ip ||
+          '';
+      return {
+        site,
+        hosts: siteHosts,
+        uplinks: siteUplinks,
+        services: siteServices,
+        entryIP,
+      };
+    });
   const tasks = [
     { label: en ? 'Proposals to review' : '待确认提议', count: pending.length, view: 'pending' },
     { label: en ? 'Assets to verify' : '待核实对象', count: unverified.length, view: 'unverified' },
@@ -138,9 +154,12 @@ function Overview({
           <section className="section">
             <div className="section-header">
               <h2>{en ? 'Needs your attention' : '需要你处理'}</h2>
-              <button type="button" className="ghost" onClick={() => onNavigate('pending')}>
-                {en ? 'View all' : '查看全部'}
-              </button>
+              <Button variant="link" className="overview-action-link" onClick={() => onNavigate('pending')}>
+                <span>{en ? 'View all' : '查看全部'}</span>
+                <span className="action-arrow" aria-hidden="true">
+                  →
+                </span>
+              </Button>
             </div>
             <div className="overview-task-counts">
               {tasks.map(({ label, count, view }, index) => (
@@ -150,8 +169,10 @@ function Overview({
                   className="overview-task-count"
                   onClick={() => onNavigate(view)}
                 >
-                  <span>{label}</span>
-                  <strong>{queries[index].isLoading ? '…' : queries[index].isError ? '!' : count}</strong>
+                  <span className="overview-task-label">{label}</span>
+                  <strong className="mono">
+                    {queries[index].isLoading ? '…' : queries[index].isError ? '!' : count}
+                  </strong>
                 </button>
               ))}
             </div>
@@ -225,39 +246,67 @@ function Overview({
           <section className="section">
             <div className="section-header">
               <h2>{en ? 'Sites' : '站点'}</h2>
-              <button type="button" className="ghost" onClick={() => onNavigate('sites')}>
-                {en ? 'Browse assets' : '查看资产'}
-              </button>
+              <Button variant="link" className="overview-action-link" onClick={() => onNavigate('sites')}>
+                <span>{en ? 'Browse assets' : '查看资产'}</span>
+                <span className="action-arrow" aria-hidden="true">
+                  →
+                </span>
+              </Button>
             </div>
             <div className="overview-sites">
-              {sites.map(({ site, hosts: siteHosts, services: siteServices, uplinks: siteUplinks }) => (
+              {sites.map(({ site, hosts: siteHosts, services: siteServices, uplinks: siteUplinks, entryIP }) => (
                 <article className="overview-site" key={site.id}>
-                  <button
-                    type="button"
-                    className="overview-site-name"
-                    onClick={() => onNavigate('sites')}
-                  >
-                    {site.name}
-                  </button>
-                  <p className="muted">
+                  <div className="overview-site-head">
+                    <button
+                      type="button"
+                      className="overview-site-name"
+                      onClick={() => onNavigate('sites')}
+                    >
+                      {site.name}
+                    </button>
+                    <Button
+                      variant="link"
+                      className="overview-action-link"
+                      onClick={() => onSiteTopology(site.id)}
+                    >
+                      <span>{en ? 'View topology' : '看拓扑'}</span>
+                      <span className="action-arrow" aria-hidden="true">
+                        →
+                      </span>
+                    </Button>
+                  </div>
+                  <p className="muted overview-site-desc">
                     {[site.fields?.city, site.fields?.description].filter(Boolean).join(' · ') ||
                       (en ? 'Site assets' : '站点资产')}
                   </p>
-                  <p>
-                    {siteHosts.length} {en ? 'hosts' : '台主机'} · {siteServices.length}{' '}
-                    {en ? 'services' : '个服务'}
+                  <p className="overview-site-stats">
+                    <span className="tabular-nums">{siteHosts.length}</span> {en ? 'hosts' : '台主机'} ·{' '}
+                    <span className="tabular-nums">{siteServices.length}</span> {en ? 'services' : '个服务'}
+                    {entryIP && (
+                      <>
+                        {' · '}
+                        <span className="mono overview-site-ip">{entryIP}</span>
+                      </>
+                    )}
                   </p>
                   {siteUplinks.length > 0 && (
-                    <p className="muted">
+                    <p className="muted overview-site-uplinks">
                       {en ? 'Access' : '入口'}:{' '}
-                      {siteUplinks
-                        .map((item) => [item.name, item.fields?.public_ipv4].filter(Boolean).join(' · '))
-                        .join('；')}
+                      {siteUplinks.map((item, idx) => (
+                        <React.Fragment key={item.id}>
+                          {idx > 0 && '；'}
+                          {item.name}
+                          {item.fields?.public_ipv4 && ` · ${item.fields.public_ipv4}`}
+                          {item.fields?.public_ipv4_addr && (
+                            <>
+                              {' · '}
+                              <span className="mono">{item.fields.public_ipv4_addr}</span>
+                            </>
+                          )}
+                        </React.Fragment>
+                      ))}
                     </p>
                   )}
-                  <button type="button" className="ghost" onClick={() => onSiteTopology(site.id)}>
-                    {en ? 'View topology' : '看拓扑'}
-                  </button>
                 </article>
               ))}
               {queries[3].isSuccess && sites.length === 0 && (
@@ -268,104 +317,93 @@ function Overview({
         </div>
         <div className="overview-aside">
           <section className="section">
-            <h2>{en ? 'Find a device or service' : '查找一台设备或一个服务'}</h2>
-            <form
-              className="overview-search"
-              onSubmit={(event) => {
-                event.preventDefault();
-                onSearch(term);
-              }}
-            >
-              <input
-                type="search"
-                value={term}
-                onChange={(event) => setTerm(event.target.value)}
-                placeholder={en ? 'IP, host or service' : '例如 IP、主机或服务'}
-                aria-label={en ? 'Search assets' : '搜索资产'}
-              />
-              <button type="submit">{en ? 'Search' : '搜索'}</button>
-            </form>
-            <p className="muted">
-              {en
-                ? 'Find who owns it, where it runs, and how to reach it.'
-                : '查清这是谁的、部署在哪、怎么访问。'}
-            </p>
-          </section>
-          <section className="section">
             <div className="section-header">
               <h2>{en ? 'Recent changes' : '最近变更'}</h2>
-              <button type="button" className="ghost" onClick={() => onNavigate('changes')}>
-                {en ? 'View all' : '查看全部'}
-              </button>
+              <Button variant="link" className="overview-action-link" onClick={() => onNavigate('changes')}>
+                <span>{en ? 'View all' : '查看全部'}</span>
+                <span className="action-arrow" aria-hidden="true">
+                  →
+                </span>
+              </Button>
             </div>
             {changes.isLoading ? (
               <p className="muted">…</p>
             ) : changes.isError ? (
               <p className="error">{en ? 'Failed to load' : '加载失败'}</p>
             ) : changes.data?.length ? (
-              changes.data.slice(0, 5).map((item) => (
-                <button
-                  type="button"
-                  className="overview-change"
-                  key={item.id}
-                  onClick={() => onNavigate('changes')}
-                >
-                  <span>{actionLabel(item.fields?.action || 'update', en)}</span>
-                  <strong>{item.fields?.base_object?.name || item.fields?.object_id || item.name}</strong>
-                  {item.created_at && (
-                    <small>
-                      <time dateTime={item.created_at} title={item.created_at} className="mono">
-                        {formatDateTime(item.created_at, en)}
-                      </time>
-                    </small>
-                  )}
-                </button>
-              ))
+              <div className="overview-change-list">
+                {changes.data.slice(0, 6).map((item) => {
+                  const action = String(item.fields?.action || 'update');
+                  const displayName = item.fields?.base_object?.name;
+                  const objectId = item.fields?.object_id;
+                  return (
+                    <button
+                      type="button"
+                      className="overview-change"
+                      key={item.id}
+                      onClick={() => onNavigate('changes')}
+                    >
+                      <Badge tone={actionTone(action)}>{actionLabel(action, en)}</Badge>
+                      <span className="overview-change-target">
+                        <strong>{displayName || objectId || item.name}</strong>
+                        {displayName && objectId && <small className="mono">{objectId}</small>}
+                      </span>
+                      {item.created_at && (
+                        <small className="overview-change-time">
+                          <time dateTime={item.created_at} title={item.created_at} className="mono">
+                            {formatDateTime(item.created_at, en)}
+                          </time>
+                        </small>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             ) : (
               <p className="muted">{en ? 'No recent changes' : '暂无记录'}</p>
             )}
           </section>
-          <section className="section overview-shortcuts">
-            <h2>{en ? 'Browse assets' : '常用入口'}</h2>
-            <div>
-              {[
-                ['hosts', en ? 'Devices & hosts' : '设备与主机'],
-                ['services', en ? 'Services' : '服务'],
-                ['assets', en ? 'All assets' : '全部资产'],
-              ].map(([view, label]) => (
-                <button
-                  type="button"
-                  className="ghost"
-                  key={view}
-                  onClick={() => onNavigate(view)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </section>
           <section className="section">
             <div className="section-header">
               <h2>{en ? 'Shared context' : '共享上下文'}</h2>
-              <button type="button" className="ghost" onClick={() => onNavigate('contexts')}>
-                {en ? 'View all' : '查看全部'}
-              </button>
+              <Button variant="link" className="overview-action-link" onClick={() => onNavigate('contexts')}>
+                <span>{en ? 'View all' : '查看全部'}</span>
+                <span className="action-arrow" aria-hidden="true">
+                  →
+                </span>
+              </Button>
             </div>
             {contexts.isLoading ? (
               <p className="muted">…</p>
             ) : contexts.isError ? (
               <p className="error">{en ? 'Failed to load' : '加载失败'}</p>
             ) : contexts.data?.length ? (
-              contexts.data.slice(0, 3).map((item) => (
-                <button
-                  type="button"
-                  className="overview-change"
-                  key={item.id}
-                  onClick={() => onNavigate('contexts')}
-                >
-                  {item.fields?.key || item.name || item.id}
-                </button>
-              ))
+              <div className="overview-change-list">
+                {contexts.data.slice(0, 4).map((item) => (
+                  <button
+                    type="button"
+                    className="overview-change"
+                    key={item.id}
+                    onClick={() => onNavigate('contexts')}
+                  >
+                    <span className="overview-change-target">
+                      <strong className="mono">{item.fields?.key || item.name || item.id}</strong>
+                      {(item.fields?.scope || item.fields?.owner) && (
+                        <small>
+                          {[item.fields?.scope, item.fields?.owner].filter(Boolean).join(' · ')}
+                        </small>
+                      )}
+                    </span>
+                    {item.created_at && (
+                      <small className="overview-change-time">
+                        <time dateTime={item.created_at} title={item.created_at} className="mono">
+                          {formatDateTime(item.created_at, en)}
+                        </time>
+                      </small>
+                    )}
+                  </button>
+                ))}
+              </div>
             ) : (
               <p className="muted">{en ? 'No records yet' : '暂无记录'}</p>
             )}

@@ -1,16 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import * as Dialog from '@radix-ui/react-dialog';
+import { MoreHorizontal } from 'lucide-react';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { Button } from './components/ui/button';
-import { StatusBadge } from './components/ui/badge';
+import { Badge, StatusBadge } from './components/ui/badge';
+import { CopyButton } from './components/ui/copy-button';
+import { DropdownMenu, DropdownMenuSeparator } from './components/ui/dropdown-menu';
 import { openPrompt } from './components/ui/dialog-service';
 import { showToast } from './components/ui/toast';
 import { formFields, openAssetForm } from './AssetForm';
 import { mountFlow, unmountFlow } from './Flow.jsx';
-import { copyText, formatDateTime } from './lib/format';
-import { actionLabel, fieldLabel } from './lib/field-labels';
+import { formatDateTime } from './lib/format';
+import { actionLabel, actionTone, fieldLabel } from './lib/field-labels';
 
 type Asset = {
   id: string;
@@ -69,7 +72,7 @@ const safeLink = (value: any) => {
   }
 };
 
-const TIME_FIELDS = new Set(['created_at', 'updated_at', 'verified_at', 'checked_at']);
+const TIME_FIELDS = new Set(['created_at', 'updated_at', 'verified_at', 'checked_at', 'expires_at']);
 const MONO_FIELDS = new Set([
   'id',
   'rev',
@@ -79,11 +82,33 @@ const MONO_FIELDS = new Set([
   'dhcp_range',
   'mac',
   'port',
+  'bind',
   'vlan_id',
   'public_ipv4_addr',
   'public_ipv6',
+  'ddns',
   'current_version',
   'latest_version',
+  'os_version',
+  'config_path',
+  'url',
+  'mgmt_url',
+  'docs_url',
+  'latest_url',
+  'host_id',
+  'service_id',
+  'network_id',
+  'location_id',
+  'parent_id',
+  'parent_host_id',
+  'uplink_id',
+  'router_id',
+  'edge_device_id',
+  'from_id',
+  'to_id',
+  'target_id',
+  'item_ref',
+  'eol_date',
   '宿主IP',
 ]);
 
@@ -141,6 +166,7 @@ function Detail(props: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [dialog, setDialog] = useState('');
   const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
   const [reason, setReason] = useState('');
@@ -424,8 +450,6 @@ function Detail(props: Props) {
     }
   };
 
-  const copy = (value: string) => void copyText(value, { en });
-
   const rows = (fields: Record<string, any>, type: string) =>
     Object.entries(fields || {})
       .filter(([key, value]) => !['fields', 'aliases', 'tags'].includes(key) && value != null && value !== '')
@@ -444,12 +468,13 @@ function Detail(props: Props) {
         const href = ['url', 'mgmt_url', 'docs_url', 'latest_url'].includes(key) ? safeLink(value) : null;
         const isTime = TIME_FIELDS.has(key) && typeof value === 'string';
         const isMono = MONO_FIELDS.has(key);
+        const copyable = ['address', 'cidr', 'url', 'mgmt_url', 'docs_url', 'latest_url', '宿主IP', 'id'].includes(key);
         return (
           <div className="kv" key={key}>
             <span>{fieldLabel(key, en)}</span>
             <span className="field-value">
               {href ? (
-                <a href={href} target="_blank" rel="noopener noreferrer">
+                <a href={href} target="_blank" rel="noopener noreferrer" className="mono">
                   {label}
                 </a>
               ) : isTime ? (
@@ -459,15 +484,13 @@ function Detail(props: Props) {
               ) : (
                 <span className={isMono ? 'mono' : undefined}>{label}</span>
               )}
-              {['address', 'cidr', 'url', 'mgmt_url', 'docs_url', 'latest_url', '宿主IP'].includes(key) && (
-                <button
-                  type="button"
-                  className="ghost copy-button"
-                  aria-label={t('复制') + ' ' + text}
-                  onClick={() => copy(text)}
-                >
-                  {t('复制')}
-                </button>
+              {copyable && text !== '—' && (
+                <CopyButton
+                  value={text}
+                  en={en}
+                  iconOnly
+                  ariaLabel={t('复制') + ' ' + text}
+                />
               )}
             </span>
           </div>
@@ -484,20 +507,18 @@ function Detail(props: Props) {
             <div className="row" key={asset.id || index}>
               <div className="row-main">
                 <strong>{asset.name || asset.id}</strong>
-                <small>{description?.(asset) || asset.id}</small>
+                <small>{description?.(asset) || <span className="mono">{asset.id}</span>}</small>
               </div>
               <div className="controls">
                 {asset.type === 'ip' && asset.fields?.address && (
-                  <button
-                    type="button"
-                    className="ghost copy-button"
-                    aria-label={t('复制') + ' ' + asset.fields.address}
-                    onClick={() => copy(asset.fields.address)}
-                  >
-                    {t('复制')}
-                  </button>
+                  <CopyButton
+                    value={asset.fields.address}
+                    en={en}
+                    iconOnly
+                    ariaLabel={t('复制') + ' ' + asset.fields.address}
+                  />
                 )}
-                <Button variant="outline" onClick={() => open(asset.id, asset.type)}>
+                <Button variant="link" size="compact" onClick={() => open(asset.id, asset.type)}>
                   {t('查看')}
                 </Button>
               </div>
@@ -551,9 +572,12 @@ function Detail(props: Props) {
     (item: any) => !affectedHostIDs.has(item.object?.fields?.host_id)
   );
 
+  const statusValue = object.status || '在用';
+  const statusText = enumLabel('status', statusValue);
+
   return (
     <>
-      <div className="hero">
+      <div className="hero detail-hero">
         <nav className="detail-breadcrumb" aria-label={t('资产详情')}>
           <button type="button" onClick={() => navigate('assets')}>
             {t('资产')}
@@ -586,66 +610,125 @@ function Detail(props: Props) {
           <span>/</span>
           <span aria-current="page">{object.name || id}</span>
         </nav>
-        <h1>{object.name || id}</h1>
-        <p className="muted mono">{id}</p>
-        {object.type === 'host' && (
-          <p className="muted">
-            {enumLabel('kind', object.fields?.kind)} · {object.fields?.model || '—'} ·{' '}
-            {object.site_name || object.fields?.location_id || t('未归属站点')} ·{' '}
-            {object.aliases?.join('、') || ''} {object.tags?.join('、') || ''}
-          </p>
-        )}
-      </div>
-      <div className="controls detail-actions">
-        {formFields[object.type] && object.type !== 'note' && (
-          <Button
-            variant="outline"
-            onClick={() => openAssetForm(object.type, object, api, t, enumLabel, types, open)}
-          >
-            {t('编辑')}
-          </Button>
-        )}
-        {object.type === 'host' && (
-          <>
-            <Button
-              variant="outline"
-              onClick={() =>
-                openAssetForm('service', null, api, t, enumLabel, types, open, { host_id: object.id })
+        <div className="detail-header-bar">
+          <div className="detail-header-main">
+            <div className="detail-title-row">
+              <h1>{object.name || id}</h1>
+              <Badge tone="selected">{t(types[object.type] || object.type)}</Badge>
+              <StatusBadge status={statusValue} label={statusText} />
+            </div>
+            <div className="detail-id-row">
+              <span className="muted mono detail-id">{id}</span>
+              <CopyButton value={id} en={en} iconOnly ariaLabel={t('复制') + ' ' + id} />
+            </div>
+            {object.type === 'host' && (
+              <p className="muted detail-host-summary">
+                {[
+                  enumLabel('kind', object.fields?.kind),
+                  object.fields?.model || '—',
+                  object.site_name || object.fields?.location_id || t('未归属站点'),
+                  [object.aliases?.join('、'), object.tags?.join('、')].filter(Boolean).join(' '),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            )}
+          </div>
+          <div className="controls detail-actions">
+            {formFields[object.type] && object.type !== 'note' && (
+              <Button
+                onClick={() => openAssetForm(object.type, object, api, t, enumLabel, types, open)}
+              >
+                {t('编辑')}
+              </Button>
+            )}
+            {object.type === 'host' && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    openAssetForm('service', null, api, t, enumLabel, types, open, { host_id: object.id })
+                  }
+                >
+                  {t('加服务')}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    openAssetForm('ip', null, api, t, enumLabel, types, open, { host_id: object.id })
+                  }
+                >
+                  {t('加 IP')}
+                </Button>
+              </>
+            )}
+            <DropdownMenu
+              open={moreOpen}
+              onOpenChange={setMoreOpen}
+              className="detail-more-menu"
+              menuClassName="detail-more-popover"
+              triggerClassName="ui-button ui-button-outline detail-more-trigger"
+              triggerLabel={t('更多操作')}
+              triggerContent={
+                <>
+                  <span>{t('更多')}</span>
+                  <MoreHorizontal size={16} aria-hidden="true" />
+                </>
               }
+              align="right"
             >
-              {t('加服务')}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() =>
-                openAssetForm('ip', null, api, t, enumLabel, types, open, { host_id: object.id })
-              }
-            >
-              {t('加 IP')}
-            </Button>
-          </>
-        )}
-        <Button variant="outline" onClick={() => void verify()}>
-          {t('标记核实')}
-        </Button>
-        <Button variant="outline" onClick={() => setDialog('note')}>
-          {t('加笔记')}
-        </Button>
-        {object.type === 'host' && (
-          <Button variant="outline" onClick={startOffline}>
-            {t(object.status === '停用' ? '恢复设备/实例' : '停用设备/实例')}
-          </Button>
-        )}
-        <Button
-          variant="destructive"
-          onClick={() => {
-            setDeleteStep(1);
-            setError('');
-            setDialog('delete');
-          }}
-        >
-          {t('删除')}
-        </Button>
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setMoreOpen(false);
+                  void verify();
+                }}
+              >
+                {t('标记核实')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setDialog('note');
+                }}
+              >
+                {t('加笔记')}
+              </button>
+              {object.type === 'host' && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    void startOffline();
+                  }}
+                >
+                  {t(object.status === '停用' ? '恢复设备/实例' : '停用设备/实例')}
+                </button>
+              )}
+              <DropdownMenuSeparator />
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item dropdown-item-danger"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setDeleteStep(1);
+                  setError('');
+                  setDialog('delete');
+                }}
+              >
+                {t('删除')}
+              </button>
+            </DropdownMenu>
+          </div>
+        </div>
       </div>
       {error && !dialog && <div className="error">{error}</div>}
       {['host', 'service'].includes(object.type) && (
@@ -659,19 +742,25 @@ function Detail(props: Props) {
                       <strong>{item.name}</strong>
                       <div className="access-url">
                         {safeLink(item.fields?.url) ? (
-                          <a href={safeLink(item.fields?.url)!} target="_blank" rel="noopener noreferrer">
+                          <a
+                            href={safeLink(item.fields?.url)!}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mono"
+                          >
                             {item.fields?.url}
                           </a>
                         ) : (
-                          <span>{fmt(item.fields?.url)}</span>
+                          <span className="mono">{fmt(item.fields?.url)}</span>
                         )}
-                        <button
-                          type="button"
-                          className="ghost"
-                          onClick={() => copy(String(item.fields?.url || ''))}
-                        >
-                          {t('复制')}
-                        </button>
+                        {item.fields?.url && (
+                          <CopyButton
+                            value={String(item.fields.url)}
+                            en={en}
+                            iconOnly
+                            ariaLabel={t('复制') + ' ' + String(item.fields.url)}
+                          />
+                        )}
                       </div>
                       <small>
                         {viaIDs(item.fields?.via_json)
@@ -684,15 +773,28 @@ function Detail(props: Props) {
                   <p className="muted">{t('暂无访问入口')}</p>
                 )
               ) : (
-                <p>
+                <div className="access-url">
                   {safeLink(object.fields?.mgmt_url) ? (
-                    <a href={safeLink(object.fields?.mgmt_url)!} target="_blank" rel="noopener noreferrer">
-                      {object.fields?.mgmt_url}
-                    </a>
+                    <>
+                      <a
+                        href={safeLink(object.fields?.mgmt_url)!}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mono"
+                      >
+                        {object.fields?.mgmt_url}
+                      </a>
+                      <CopyButton
+                        value={String(object.fields?.mgmt_url || '')}
+                        en={en}
+                        iconOnly
+                        ariaLabel={t('复制') + ' ' + String(object.fields?.mgmt_url || '')}
+                      />
+                    </>
                   ) : (
-                    t('查看关联服务与入口')
+                    <p>{t('查看关联服务与入口')}</p>
                   )}
-                </p>
+                </div>
               )}
               <Button variant="outline" onClick={() => setView('access')}>
                 {t('查看访问链')}
@@ -700,7 +802,11 @@ function Detail(props: Props) {
             </Section>
             <Section title={t('部署与依赖')}>
               <p>
-                {t('宿主链')}：{hierarchy.filter((item) => item.type === 'host').map((item) => item.name).join(' → ') || '—'}
+                {t('宿主链')}：
+                {hierarchy
+                  .filter((item) => item.type === 'host')
+                  .map((item) => item.name)
+                  .join(' → ') || '—'}
               </p>
               {object.type === 'service' && (
                 <p>
@@ -735,8 +841,9 @@ function Detail(props: Props) {
                   {physicalHost ? (
                     <>
                       <p>
-                        {t('子主机中断')}：{physicalImpact?.hosts?.length || 0} · {t('服务中断')}：
-                        {physicalServices.length} · {t('入口受影响')}：{physicalImpact?.endpoints?.length || 0}
+                        {t('子主机中断')}：<span className="mono">{physicalImpact?.hosts?.length || 0}</span> ·{' '}
+                        {t('服务中断')}：<span className="mono">{physicalServices.length}</span> ·{' '}
+                        {t('入口受影响')}：<span className="mono">{physicalImpact?.endpoints?.length || 0}</span>
                       </p>
                       <p>
                         {(physicalImpact?.hosts || []).map((item: any) => item.object?.name).join('、') ||
@@ -759,7 +866,9 @@ function Detail(props: Props) {
                 <div className="impact-summary">
                   {(['hosts', 'services', 'endpoints'] as const).map((key, index) => (
                     <div key={key}>
-                      <strong>{key === 'services' ? hostedServices.length : impact?.[key]?.length || 0}</strong>
+                      <strong className="mono">
+                        {key === 'services' ? hostedServices.length : impact?.[key]?.length || 0}
+                      </strong>
                       <span>{t(['子主机', '服务', '入口'][index])}</span>
                     </div>
                   ))}
@@ -832,29 +941,31 @@ function Detail(props: Props) {
             )}
           </Section>
           <div className="detail-grid">
-            {list(
-              '端口',
-              extra?.ports || [],
-              (item) => `${fmt(item.fields?.bind)}:${fmt(item.fields?.port)}/${fmt(item.fields?.protocol)} · ${fmt(item.fields?.purpose)}`
-            )}
-            {list(
-              '访问入口',
-              extra?.endpoints || [],
-              (item) =>
-                `${fmt(item.fields?.url)} · ${t('经由 ')}${
-                  viaIDs(item.fields?.via_json)
-                    .map((value) => viaNames[value] || value)
-                    .join(' → ') || '—'
-                }`
-            )}
+            {list('端口', extra?.ports || [], (item) => (
+              <>
+                <span className="mono">
+                  {fmt(item.fields?.bind)}:{fmt(item.fields?.port)}/{fmt(item.fields?.protocol)}
+                </span>{' '}
+                · {fmt(item.fields?.purpose)}
+              </>
+            ))}
+            {list('访问入口', extra?.endpoints || [], (item) => (
+              <>
+                <span className="mono">{fmt(item.fields?.url)}</span> · {t('经由 ')}
+                {viaIDs(item.fields?.via_json)
+                  .map((value) => viaNames[value] || value)
+                  .join(' → ') || '—'}
+              </>
+            ))}
           </div>
           {list('依赖', extra?.dependencies || [])}
-          {list(
-            '版本',
-            extra?.versions || [],
-            (item) =>
-              `${t('当前 ')}${fmt(item.fields?.current_version)} · ${t('最新 ')}${fmt(item.fields?.latest_version)} · ${fmt(item.fields?.version_state)}`
-          )}
+          {list('版本', extra?.versions || [], (item) => (
+            <>
+              {t('当前 ')}
+              <span className="mono">{fmt(item.fields?.current_version)}</span> · {t('最新 ')}
+              <span className="mono">{fmt(item.fields?.latest_version)}</span> · {fmt(item.fields?.version_state)}
+            </>
+          ))}
         </>
       )}
       {object.type === 'location' && (
@@ -864,11 +975,12 @@ function Detail(props: Props) {
               {rows(item.fields || {}, item.type)}
             </Section>
           ))}
-          {list(
-            '网段',
-            pick(extra?.networks || []),
-            (item) => `${fmt(item.fields?.cidr)} · ${t('网关')} ${fmt(item.fields?.gateway)}`
-          )}
+          {list('网段', pick(extra?.networks || []), (item) => (
+            <>
+              <span className="mono">{fmt(item.fields?.cidr)}</span> · {t('网关')}{' '}
+              <span className="mono">{fmt(item.fields?.gateway)}</span>
+            </>
+          ))}
           {list('路由器', pick(extra?.routers || []))}
           {list('主机', pick(extra?.hosts || []))}
         </>
@@ -885,19 +997,34 @@ function Detail(props: Props) {
                   <span className="mono">{extra.occupancy.gateway || '—'}</span> · DHCP{' '}
                   <span className="mono">{extra.occupancy.dhcp_range || '—'}</span>
                 </p>
-                <p>
-                  {t('下一个可分配 IP')}：
-                  <span className="mono">{extra.occupancy.next_available || t('无空闲地址')}</span>
+                <p className="occupancy-next-line">
+                  <span>
+                    {t('下一个可分配 IP')}：
+                    <span className="mono">{extra.occupancy.next_available || t('无空闲地址')}</span>
+                  </span>
+                  {extra.occupancy.next_available && (
+                    <CopyButton
+                      value={extra.occupancy.next_available}
+                      en={en}
+                      iconOnly
+                      ariaLabel={t('复制') + ' ' + extra.occupancy.next_available}
+                    />
+                  )}
                 </p>
               </Section>
               <Section title={t('已用地址')}>
                 {extra.occupancy.used?.map((item: any, index: number) => (
                   <div className="row occupancy-row" key={index}>
-                    <strong className="mono">{item.address}</strong>
-                    <button type="button" className="ghost" onClick={() => copy(item.address)}>
-                      {t('复制')}
-                    </button>
-                    <span className="mono">
+                    <span className="ip-copy-wrap">
+                      <strong className="mono">{item.address}</strong>
+                      <CopyButton
+                        value={item.address}
+                        en={en}
+                        iconOnly
+                        ariaLabel={t('复制') + ' ' + item.address}
+                      />
+                    </span>
+                    <span className="mono muted">
                       {item.host_id} · {item.ip_id}
                     </span>
                     {item.conflict && <StatusBadge status="冲突" label={t('冲突')} className="tag conflict" />}
@@ -975,22 +1102,29 @@ function Detail(props: Props) {
           <div className="empty">{t('暂无记录')}</div>
         )}
       </Section>
-      {list(
-        '凭据引用',
-        detail?.credentials || [],
-        (item) => `${fmt(item.fields?.vault)} / ${fmt(item.fields?.item_ref)} · ${fmt(item.fields?.purpose)}`
-      )}
+      {list('凭据引用', detail?.credentials || [], (item) => (
+        <>
+          <span className="mono">
+            {fmt(item.fields?.vault)} / {fmt(item.fields?.item_ref)}
+          </span>{' '}
+          · {fmt(item.fields?.purpose)}
+        </>
+      ))}
       <details className="audit-details">
         <summary>{t('变更记录')}</summary>
-        {list('变更记录', detail?.changes || [], (item) => (
-          <>
-            {actionLabel(String(item.fields?.action || ''), en)} ·{' '}
-            {fmt(item.fields?.actor_key_name || item.fields?.actor)} · {fmt(item.fields?.reason)} ·{' '}
-            <time dateTime={item.created_at} title={item.created_at} className="mono">
-              {formatDateTime(item.created_at, en)}
-            </time>
-          </>
-        ))}
+        {list('变更记录', detail?.changes || [], (item) => {
+          const action = String(item.fields?.action || '');
+          return (
+            <span className="detail-change-meta">
+              <Badge tone={actionTone(action)}>{actionLabel(action, en)}</Badge>{' '}
+              <span className="mono">{fmt(item.fields?.actor_key_name || item.fields?.actor)}</span> ·{' '}
+              {fmt(item.fields?.reason)} ·{' '}
+              <time dateTime={item.created_at} title={item.created_at} className="mono">
+                {formatDateTime(item.created_at, en)}
+              </time>
+            </span>
+          );
+        })}
       </details>
       {list('反向引用', detail?.referenced_by || [], (item) => `${t(types[item.type] || item.type)} · ${item.name}`)}
       {dialog && (
@@ -1077,8 +1211,10 @@ function Detail(props: Props) {
                 <p className="muted">{t('以下选项仅作用于当前主机的直接对象')}</p>
                 <p className="muted">
                   IP：
-                  {(preview?.ips || []).map((item: Asset) => item.fields?.address || item.name).join('、') ||
-                    t('无')}
+                  <span className="mono">
+                    {(preview?.ips || []).map((item: Asset) => item.fields?.address || item.name).join('、') ||
+                      t('无')}
+                  </span>
                 </p>
                 {[
                   ['services', '连带停用服务'],

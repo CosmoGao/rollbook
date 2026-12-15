@@ -297,9 +297,15 @@ function Pending({
                     </label>
                     <p className="muted">
                       {fields.actor} · {fields.reason}
-                      {fields.current_rev != null && fields.base_rev != null
-                        ? ` · ${en ? 'Version' : '版本'} ${fields.base_rev} → ${fields.current_rev}`
-                        : ''}
+                      {fields.current_rev != null && fields.base_rev != null && (
+                        <>
+                          {' · '}
+                          {en ? 'Version' : '版本'}{' '}
+                          <span className="mono">
+                            {fields.base_rev} → {fields.current_rev}
+                          </span>
+                        </>
+                      )}
                     </p>
                     {!!fields.conflicts?.length && (
                       <p className="error">
@@ -392,7 +398,7 @@ function Pending({
           {!outdated.data?.length ? (
             <div className="empty">{en ? 'No outdated services' : '没有落后或待确认的服务'}</div>
           ) : (
-            <div className="grid">
+            <div className="grid pending-outdated-grid">
               {outdated.data
                 .filter((item) =>
                   (item.name + ' ' + item.id).toLocaleLowerCase().includes(filter.toLocaleLowerCase())

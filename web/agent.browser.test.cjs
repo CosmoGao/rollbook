@@ -6,7 +6,7 @@ const {chromium}=require('playwright');
 const dir=path.join(__dirname,'dist');
 const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png'};
 
-test('Agent 接入：配置复制、Key 一次性明文、下载、中英文与响应式主题',async t=>{
+test('Agent 接入：Client Tab 切换、一键复制反馈、Key 一次性明文、下载与响应式主题',async t=>{
  const browser=await chromium.launch({headless:true});t.after(()=>browser.close());
  for(const scenario of [{language:'zh-CN',width:1280},{language:'en-US',width:390}]){
   const page=await browser.newPage({viewport:{width:scenario.width,height:850},locale:scenario.language,permissions:['clipboard-read','clipboard-write'],acceptDownloads:true});
@@ -32,14 +32,36 @@ test('Agent 接入：配置复制、Key 一次性明文、下载、中英文与�
   const en=scenario.language.startsWith('en');
   await page.getByRole('heading',{name:en?'MCP setup':'MCP 接入配置'}).waitFor();
   const guide=page.locator('.agent-guide').first();
+  // Client Tab 切换器：5 个客户端 Tab 且默认仅展开 Claude Code（无 7 段垂直瀑布）
+  const clientTabs=guide.getByRole('tab');
+  assert.equal(await clientTabs.count(),5);
+  assert.deepEqual(await clientTabs.allInnerTexts(),['Claude Code','Cursor','Codex','Claude Desktop','CLI / curl']);
+  assert.equal(await clientTabs.first().getAttribute('aria-selected'),'true');
+  assert.ok(await guide.locator('.setup-block').count()<=3);
   assert.match(await guide.innerText(),/http:\/\/rollbook.test\/mcp/);
-  assert.match(await guide.innerText(),/tools\/list/);
   assert.match(await guide.innerText(),/<ROLLBOOK_KEY>/);
-  const check=await guide.locator('.setup-block').last().locator('pre').innerText();
+  // 键盘切换至 Cursor -> Codex -> Claude Desktop -> CLI / curl
+  await clientTabs.first().focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await guide.getByRole('tab',{name:'Cursor'}).getAttribute('aria-selected'),'true');
+  assert.match(await guide.locator('.agent-tab-panel').innerText(),/Cursor · mcp\.json/);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await guide.getByRole('tab',{name:'Codex'}).getAttribute('aria-selected'),'true');
+  assert.match(await guide.locator('.agent-tab-panel pre').first().innerText(),/\[mcp_servers\.rollbook\]/);
+  await guide.getByRole('tab',{name:'Claude Desktop'}).click();
+  assert.match(await guide.locator('.agent-tab-panel pre').first().innerText(),/"command": "rollbook"/);
+  await guide.getByRole('tab',{name:'CLI / curl'}).click();
+  const check=await guide.locator('.agent-tab-panel .setup-block').nth(1).locator('pre').innerText();
+  assert.match(check,/tools\/list/);
   assert.match(check,/-H 'Authorization: Bearer <ROLLBOOK_KEY>'/);
   assert.doesNotMatch(check,/^\+/m);
-  await guide.locator('.setup-block').first().getByRole('button',{name:en?'Copy':'复制'}).click();
-  assert.match(await page.evaluate(()=>window.__copied),/rollbook.test\/mcp/);
+  // 代码块右上角一键复制与瞬态「已复制 ✓」反馈
+  const copyBtn=guide.locator('.agent-tab-panel .setup-block').first().locator('button.code-copy-button');
+  await copyBtn.click();
+  assert.match(await page.evaluate(()=>window.__copied),/rollbook\.test\/mcp/);
+  assert.equal(await copyBtn.getAttribute('data-copied'),'true');
+  assert.match(await copyBtn.innerText(),en?/Copied ✓/:/已复制 ✓/);
+  assert.match(await page.locator('.ui-toast').first().innerText(),en?/Copied ✓/:/已复制 ✓/);
   assert.match(await page.locator('.agent-guide').last().locator('a').first().getAttribute('href'),/releases\/tag\/v0.5.0/);
   if(process.env.ROLLBOOK_SCREENSHOT_DIR){fs.mkdirSync(process.env.ROLLBOOK_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.ROLLBOOK_SCREENSHOT_DIR,`agent-${scenario.width}-${en?'en':'zh'}-light.png`),fullPage:true})}
   const downloadPromise=page.waitForEvent('download');

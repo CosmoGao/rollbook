@@ -4,10 +4,10 @@ import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Button } from './components/ui/button';
 import { Badge, StatusBadge } from './components/ui/badge';
+import { CopyButton } from './components/ui/copy-button';
 import { enumLabel } from './catalog-i18n';
 import { queryClient } from './lib/query-client';
 import { typeLabel } from './lib/field-labels';
-import { copyText } from './lib/format';
 
 type Asset = {
   id: string;
@@ -25,6 +25,21 @@ type Asset = {
 };
 type API = <T>(path: string) => Promise<T>;
 let root: Root | undefined;
+
+const TYPE_ORDER = [
+  'host',
+  'service',
+  'network',
+  'ip',
+  'location',
+  'endpoint',
+  'uplink',
+  'credential',
+  'note',
+  'port',
+  'version',
+  'dependency',
+];
 
 export function unmountSearch() {
   if (root) {
@@ -68,16 +83,21 @@ function Search({
   onOpen: (id: string, type: string) => void;
   initialTerm: string;
 }) {
-  const { t, i18n } = useTranslation();
+  const { i18n } = useTranslation();
   const en = i18n.language.startsWith('en');
   const [term, setTerm] = useState(initialTerm);
   const [debounced, setDebounced] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(term.trim()), 220);
     return () => clearTimeout(timer);
   }, [term]);
+
+  useEffect(() => {
+    setTypeFilter('');
+  }, [debounced]);
 
   useEffect(() => {
     const listener = (event: Event) => setTerm((event as CustomEvent<string>).detail);
@@ -119,37 +139,54 @@ function Search({
         tabIndex={0}
         onClick={() => onOpen(item.id, item.type)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') onOpen(item.id, item.type);
+          if (event.key === 'Enter' && event.target === event.currentTarget) {
+            onOpen(item.id, item.type);
+          }
         }}
       >
-        <Badge tone="selected" className="tag">
-          {typeLabel(item.type, en)}
-        </Badge>
-        <StatusBadge status={statusValue} label={statusText} />
+        <div className="search-card-head">
+          <Badge tone="selected" className="tag">
+            {typeLabel(item.type, en)}
+          </Badge>
+          <StatusBadge status={statusValue} label={statusText} />
+        </div>
         <div className="card-title">{item.name || item.id}</div>
         {item.site_name && (
           <div className="search-context">
-            {en ? 'Site' : '所属站点'}：{item.site_name}
+            <span>{en ? 'Site' : '所属站点'}：</span>
+            <span>{item.site_name}</span>
           </div>
         )}
         {item.host_name && item.type !== 'host' && (
           <div className="search-context">
-            {en ? 'Host' : '宿主'}：{item.host_name}
+            <span>{en ? 'Host' : '宿主'}：</span>
+            <span>{item.host_name}</span>
           </div>
         )}
         {item.primary_ip && (
           <div className="search-context">
-            {en ? 'Primary IP' : '主 IP'}：<span className="mono">{item.primary_ip}</span>
+            <span>{en ? 'Primary IP' : '主 IP'}：</span>
+            <span className="ip-copy-wrap">
+              <span className="mono">{item.primary_ip}</span>
+              <CopyButton
+                value={item.primary_ip}
+                en={en}
+                iconOnly
+                stopPropagation
+                ariaLabel={(en ? 'Copy ' : '复制 ') + item.primary_ip}
+              />
+            </span>
           </div>
         )}
         {!!item.services?.length && (
           <div className="search-context">
-            {en ? 'Services' : '运行服务'}：{item.services.join('、')}
+            <span>{en ? 'Services' : '运行服务'}：</span>
+            <span>{item.services.join('、')}</span>
           </div>
         )}
         {!!item.endpoints?.length && (
           <div className="search-context">
-            {en ? 'Access' : '访问方式'}：
+            <span>{en ? 'Access' : '访问方式'}：</span>
             {item.endpoints.map((address) => (
               <span className="search-url-line" key={address}>
                 {safeURL(address) ? (
@@ -157,38 +194,44 @@ function Search({
                     href={safeURL(address)!}
                     target="_blank"
                     rel="noopener noreferrer"
+                    className="mono"
                     onClick={(event) => event.stopPropagation()}
                   >
                     {address}
                   </a>
                 ) : (
-                  address
+                  <span className="mono">{address}</span>
                 )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="compact"
-                  className="copy-button"
-                  aria-label={en ? 'Copy' : '复制'}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void copyText(address, { en });
-                  }}
-                >
-                  {en ? 'Copy' : '复制'}
-                </Button>
+                <CopyButton
+                  value={address}
+                  en={en}
+                  iconOnly
+                  stopPropagation
+                  ariaLabel={(en ? 'Copy ' : '复制 ') + address}
+                />
               </span>
             ))}
           </div>
         )}
-        {item.kind && <div className="muted">{enumLabel('kind', item.kind)}</div>}
+        {item.kind && <div className="muted search-card-kind">{enumLabel('kind', item.kind)}</div>}
       </article>
     );
   };
 
   const hits = query.data || [];
-  const primary = hits.filter((item) => !['dependency', 'version', 'port'].includes(item.type));
-  const secondary = hits.filter((item) => ['dependency', 'version', 'port'].includes(item.type));
+  const typeCounts = new Map<string, number>();
+  for (const item of hits) {
+    typeCounts.set(item.type, (typeCounts.get(item.type) || 0) + 1);
+  }
+  const availableTypes = [...typeCounts.keys()].sort((a, b) => {
+    const ia = TYPE_ORDER.indexOf(a);
+    const ib = TYPE_ORDER.indexOf(b);
+    return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib) || a.localeCompare(b);
+  });
+
+  const filteredHits = typeFilter ? hits.filter((item) => item.type === typeFilter) : hits;
+  const primary = filteredHits.filter((item) => !['dependency', 'version', 'port'].includes(item.type));
+  const secondary = filteredHits.filter((item) => ['dependency', 'version', 'port'].includes(item.type));
 
   return (
     <>
@@ -230,7 +273,7 @@ function Search({
             ×
           </button>
         )}
-        <button type="submit">{t('search')}</button>
+        <button type="submit">{en ? 'Search' : '搜索'}</button>
       </form>
       {!debounced ? null : query.isLoading ? (
         <div className="notice">{en ? 'Searching…' : '正在搜索…'}</div>
@@ -245,17 +288,59 @@ function Search({
         <div className="empty">{en ? 'No matching records' : '没有匹配的记录'}</div>
       ) : (
         <>
-          <p className="muted">
-            {en ? `Found ${hits.length} results` : `找到 ${hits.length} 条结果`}
-          </p>
-          <div className="grid">{(primary.length ? primary : secondary).map(card)}</div>
-          {!!primary.length && !!secondary.length && (
-            <details className="section search-secondary">
-              <summary>
-                {en ? 'Dependencies, versions and ports' : '依赖、版本与端口'}（{secondary.length}）
-              </summary>
-              <div className="grid">{secondary.map(card)}</div>
-            </details>
+          <div className="search-results-bar">
+            <p className="muted">
+              {en ? (
+                <>
+                  Found <span className="tabular-nums">{filteredHits.length}</span> results
+                </>
+              ) : (
+                <>
+                  找到 <span className="tabular-nums">{filteredHits.length}</span> 条结果
+                </>
+              )}
+            </p>
+            {availableTypes.length > 0 && (
+              <div className="search-type-filters" role="group" aria-label={en ? 'Filter by type' : '按类型筛选'}>
+                <button
+                  type="button"
+                  className="search-type-chip"
+                  aria-pressed={typeFilter === ''}
+                  onClick={() => setTypeFilter('')}
+                >
+                  <span>{en ? 'All' : '全部'}</span>
+                  <span className="tab-count">{hits.length}</span>
+                </button>
+                {availableTypes.map((assetType) => (
+                  <button
+                    key={assetType}
+                    type="button"
+                    className="search-type-chip"
+                    aria-pressed={typeFilter === assetType}
+                    onClick={() => setTypeFilter(typeFilter === assetType ? '' : assetType)}
+                  >
+                    <span>{typeLabel(assetType, en)}</span>
+                    <span className="tab-count">{typeCounts.get(assetType)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {typeFilter ? (
+            <div className="grid search-grid">{filteredHits.map(card)}</div>
+          ) : (
+            <>
+              <div className="grid search-grid">{(primary.length ? primary : secondary).map(card)}</div>
+              {!!primary.length && !!secondary.length && (
+                <details className="section search-secondary">
+                  <summary>
+                    {en ? 'Dependencies, versions and ports' : '依赖、版本与端口'}（
+                    <span className="tabular-nums">{secondary.length}</span>）
+                  </summary>
+                  <div className="grid search-grid">{secondary.map(card)}</div>
+                </details>
+              )}
+            </>
           )}
         </>
       )}

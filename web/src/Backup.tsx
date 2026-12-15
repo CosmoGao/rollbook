@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from './components/ui/button';
+import { StatusBadge } from './components/ui/badge';
 import { openConfirm } from './components/ui/dialog-service';
 import { formatDateTime } from './lib/format';
 
@@ -386,11 +387,11 @@ export function Backup({ api, onRestored }: { api: API; onRestored: () => void }
                     : tx('清册恢复', 'Catalog restore')}
               </strong>
               <small>
-                {item.proposer} ·{' '}
+                <span className="mono">{item.proposer}</span> ·{' '}
                 <time dateTime={item.created_at} title={item.created_at} className="mono">
                   {formatDateTime(item.created_at, en)}
                 </time>{' '}
-                · {item.state}
+                <StatusBadge status={item.state} />
               </small>
               {item.state === 'pending' && <PreviewSummary preview={item.preview} en={en} />}
             </div>
