@@ -32,6 +32,7 @@ test('Command Palette 实时搜索并跳转完整搜索页：首卡不拉伸、�
   assert.match(await palette.getByRole('option',{name:/172\.20\.2\.22/}).innerText(),/IP 地址[\s\S]*北京家[\s\S]*172\.20\.2\.22/);
   await palette.locator('.command-palette-full-search').click();
   await page.waitForURL('**/search');
+  await page.locator('.search-box input').waitFor({state:'visible'});
   assert.equal(await page.locator('.search-box input').inputValue(),'172.20.2.22');
   assert.equal((await page.locator('.search-box button[type="submit"]').innerText()).trim(),'搜索');
   await page.locator('.search-answer').first().getByText('北京家').waitFor();

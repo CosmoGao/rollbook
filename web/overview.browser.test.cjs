@@ -76,6 +76,8 @@ test('总览去重区块、轻文字链、等宽排版、角标与顶栏搜索�
   await palette.waitFor({state:'visible'});
   await palette.locator('.command-palette-input').fill('Immich');
   await palette.locator('.command-palette-full-search').click();
+  await page.waitForURL('**/search');
+  await page.locator('.search-box input').waitFor({state:'visible'});
   assert.equal(new URL(page.url()).pathname,'/search');
   assert.equal(await page.locator('.search-box input').inputValue(),'Immich');
   await page.close();
