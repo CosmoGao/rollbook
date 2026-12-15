@@ -1258,7 +1258,9 @@
     box-shadow: inset 0 0 0 calc(var(--focus-width) - var(--border-width)) var(--color-focus);
   }
 
-  .search-box input[type='search'] {
+  .search-box input[type='search'],
+  .search-box input[type='search']:hover:not(:disabled),
+  .search-box input[type='search']:focus-visible:not(:disabled) {
     min-height: var(--control-h);
     padding: 8px 12px;
   }
@@ -2050,6 +2052,24 @@
       max-width: 100%;
     }
 
+    .search-box input[type='search'],
+    .search-box input[type='search']:hover:not(:disabled),
+    .search-box input[type='search']:focus-visible:not(:disabled) {
+      min-height: var(--control-h-touch);
+      padding: 8px 12px;
+      font-size: var(--font-size-mobile);
+      line-height: var(--line-height-mobile);
+    }
+
+    .search-box .search-clear {
+      min-width: var(--control-h-touch);
+      min-height: var(--control-h-touch);
+    }
+
+    .search-box button[type='submit'] {
+      min-height: var(--control-h-touch);
+    }
+
     .search-grid {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -2105,6 +2125,9 @@
     .detail-breadcrumb button,
     .settings-nav button,
     .search-type-chip,
+    .search-box input[type='search'],
+    .search-box input[type='search']:hover:not(:disabled),
+    .search-box input[type='search']:focus-visible:not(:disabled),
     .search-box .search-clear,
     .search-box button[type='submit'] {
       min-height: var(--control-h-touch);

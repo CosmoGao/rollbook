@@ -8,7 +8,7 @@ import { Tabs, SkeletonRows } from './components/ui/catalog';
 import { openPrompt } from './components/ui/dialog-service';
 import { showToast } from './components/ui/toast';
 import { useTranslation } from 'react-i18next';
-import { proposalDiffItems, proposalTitle } from './proposal-summary';
+import { proposalConflictLabels, proposalDiffItems, proposalTitle } from './proposal-summary';
 import { queryClient } from './lib/query-client';
 import { typeLabel } from './lib/field-labels';
 
@@ -310,7 +310,8 @@ function Pending({
                     </p>
                     {!!fields.conflicts?.length && (
                       <p className="error">
-                        {en ? 'Conflicts' : '冲突字段'}：{fields.conflicts.join('、')}
+                        {en ? 'Conflicts: ' : '冲突字段：'}
+                        {proposalConflictLabels(fields.conflicts, en).join(en ? ', ' : '、')}
                       </p>
                     )}
                     <ul className="proposal-diff">

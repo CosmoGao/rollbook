@@ -352,6 +352,7 @@ function App() {
     const unauthorized = () => {
       const hadSession = sessionRef.current !== null;
       sessionRef.current = null;
+      setTerm('');
       setPaletteOpen(false);
       setAccountOpen(false);
       setPasswordOpen(false);
@@ -408,7 +409,11 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const onView = (event: Event) => setCurrentView((event as CustomEvent<string>).detail);
+    const onView = (event: Event) => {
+      const nextView = (event as CustomEvent<string>).detail;
+      setCurrentView(nextView);
+      if (nextView !== 'search') setTerm('');
+    };
     window.addEventListener('rollbook:view', onView);
     return () => window.removeEventListener('rollbook:view', onView);
   }, []);
@@ -491,6 +496,7 @@ function App() {
     setAccountError('');
     try {
       await legacy.api('/api/auth/logout', { method: 'POST' });
+      setTerm('');
       setPaletteOpen(false);
       setAccountOpen(false);
       setMobile(false);
@@ -516,6 +522,7 @@ function App() {
     setAccountError('');
     try {
       await legacy.api('/api/auth/logout-all', { method: 'POST' });
+      setTerm('');
       setPaletteOpen(false);
       setMobile(false);
       setConfigReady(false);
@@ -539,6 +546,7 @@ function App() {
         body: JSON.stringify({ old_password: data.get('old'), new_password: data.get('next') }),
       });
       setPasswordOpen(false);
+      setTerm('');
       setPaletteOpen(false);
       setAccountOpen(false);
       setMobile(false);

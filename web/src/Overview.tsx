@@ -345,7 +345,7 @@ function Overview({
                     >
                       <Badge tone={actionTone(action)}>{actionLabel(action, en)}</Badge>
                       <span className="overview-change-target">
-                        <strong>{displayName || objectId || item.name}</strong>
+                        <strong>{displayName || objectId || actionLabel(item.name, en)}</strong>
                         {displayName && objectId && <small className="mono">{objectId}</small>}
                       </span>
                       {item.created_at && (

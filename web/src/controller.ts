@@ -120,6 +120,7 @@ export function openObject(id: string, type?: string) {
     button.classList.remove('active');
     button.removeAttribute('aria-current');
   });
+  window.dispatchEvent(new CustomEvent('rollbook:view', { detail: 'detail' }));
   root.replaceChildren();
   mountDetail(root, { id, type, api, t, enumLabel, types, open: openObject, navigate });
 }

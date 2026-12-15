@@ -503,10 +503,15 @@ function Detail(props: Props) {
         items.map((item, index) => {
           const asset = typeof item === 'string' ? related[item] : item;
           if (!asset) return null;
+          const titleText =
+            asset.type === 'change'
+              ? String(asset.fields?.reason || '').trim() ||
+                actionLabel(String(asset.fields?.action || asset.name || ''), en)
+              : asset.name || asset.id;
           return (
             <div className="row" key={asset.id || index}>
               <div className="row-main">
-                <strong>{asset.name || asset.id}</strong>
+                <strong>{titleText}</strong>
                 <small>{description?.(asset) || <span className="mono">{asset.id}</span>}</small>
               </div>
               <div className="controls">
@@ -613,7 +618,11 @@ function Detail(props: Props) {
         <div className="detail-header-bar">
           <div className="detail-header-main">
             <div className="detail-title-row">
-              <h1>{object.name || id}</h1>
+              <h1>
+                {object.type === 'change'
+                  ? actionLabel(String(object.fields?.action || object.name || ''), en)
+                  : object.name || id}
+              </h1>
               <Badge tone="selected">{t(types[object.type] || object.type)}</Badge>
               <StatusBadge status={statusValue} label={statusText} />
             </div>
@@ -1113,12 +1122,11 @@ function Detail(props: Props) {
       <details className="audit-details">
         <summary>{t('变更记录')}</summary>
         {list('变更记录', detail?.changes || [], (item) => {
-          const action = String(item.fields?.action || '');
+          const action = String(item.fields?.action || item.name || '');
           return (
             <span className="detail-change-meta">
               <Badge tone={actionTone(action)}>{actionLabel(action, en)}</Badge>{' '}
               <span className="mono">{fmt(item.fields?.actor_key_name || item.fields?.actor)}</span> ·{' '}
-              {fmt(item.fields?.reason)} ·{' '}
               <time dateTime={item.created_at} title={item.created_at} className="mono">
                 {formatDateTime(item.created_at, en)}
               </time>

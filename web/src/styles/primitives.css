@@ -773,9 +773,7 @@
   header.topbar form.top-search input,
   header.topbar form.top-search input:focus-visible:not(:disabled),
   header.topbar form.mobile-search input[type='search'],
-  header.topbar form.mobile-search input[type='search']:focus-visible:not(:disabled),
-  .search-box input[type='search'],
-  .search-box input[type='search']:focus-visible:not(:disabled) {
+  header.topbar form.mobile-search input[type='search']:focus-visible:not(:disabled) {
     width: 0;
     min-width: 0;
     min-height: 0;
@@ -788,6 +786,20 @@
     box-shadow: none;
     background: transparent;
     padding: 0 10px;
+  }
+
+  .search-box input[type='search'],
+  .search-box input[type='search']:hover:not(:disabled),
+  .search-box input[type='search']:focus-visible:not(:disabled) {
+    width: 0;
+    min-width: 0;
+    flex: 1 1 auto;
+    border: 0;
+    border-radius: 0;
+    outline: 0;
+    outline-offset: 0;
+    box-shadow: none;
+    background: transparent;
   }
 
   header.topbar form.top-search input,
