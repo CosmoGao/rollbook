@@ -77,13 +77,24 @@ test('从空库用网页录入、维护并两次确认删除',async()=>{
   assert.equal(writes[0].object.source,'自动发现');
   await page.locator('#nav button[data-view="assets"]').click();await page.getByRole('tab',{name:'主机'}).click();await page.locator('.card').filter({hasText:'主机'}).click();
   await page.getByRole('button',{name:'编辑'}).click();const form=page.locator('.asset-form');await form.locator('label').filter({hasText:'名称'}).locator('input').fill('主机改名');await form.locator('label').filter({hasText:'操作原因'}).locator('input').fill('改名');await form.getByRole('button',{name:'保存修改'}).click();await page.locator('.modal').waitFor({state:'detached'});
-  page.once('dialog',d=>d.accept('现场确认'));await page.getByRole('button',{name:'标记核实'}).click();await page.waitForTimeout(50);
+  await page.getByRole('button',{name:'标记核实'}).click();
+  const promptDialog=page.locator('.prompt-dialog');
+  await promptDialog.waitFor({state:'visible'});
+  await promptDialog.locator('#service-prompt-input').fill('现场确认');
+  await promptDialog.getByRole('button',{name:'确认核实'}).click();
+  await promptDialog.waitFor({state:'detached'});
   await page.getByRole('button',{name:'加笔记'}).click();await page.locator('.modal textarea').fill('检查完成');await page.locator('.modal input').fill('巡检');await page.getByRole('button',{name:'保存笔记'}).click();await page.locator('.modal').waitFor({state:'detached'});
   await page.locator('#nav button[data-view="assets"]').click();await page.locator('.asset-type-select').first().selectOption('note');await page.locator('.card').filter({hasText:'运维笔记'}).click();await page.getByRole('button',{name:'删除'}).waitFor();assert.equal(await page.getByRole('button',{name:'编辑'}).count(),0);
   await page.locator('#nav button[data-view="assets"]').click();await page.getByRole('tab',{name:'主机'}).click();await page.locator('.card').filter({hasText:'主机'}).click();
   await page.getByRole('button',{name:'停用设备/实例'}).click();assert.match(await page.locator('.modal').innerText(),/应用/);assert.match(await page.locator('.modal').innerText(),/192.0.2.5/);await page.locator('.modal .check-row input').nth(0).check();await page.locator('.modal .check-row input').nth(1).check();await page.locator('.modal input[placeholder="停用原因"]').fill('换机');await page.getByRole('button',{name:'确认停用'}).click();await page.locator('.modal').waitFor({state:'detached'});
   await page.getByRole('button',{name:'恢复设备/实例'}).click();await page.locator('.modal input[placeholder="恢复原因"]').fill('设备恢复');await page.getByRole('button',{name:'恢复',exact:true}).click();await page.locator('.modal').waitFor({state:'detached'});
-  await page.locator('#nav button[data-view="assets"]').click();await page.locator('.asset-type-select').first().selectOption('ip');await page.locator('.card').click();await page.getByRole('button',{name:'删除'}).click();await page.locator('.modal input[placeholder="删除原因"]').fill('撤销测试数据');let dialogs=0;page.on('dialog',d=>{dialogs++;d.accept()});await page.getByRole('button',{name:'继续删除'}).click();await page.locator('.modal .error').getByText(/service:app/).waitFor();await page.getByRole('button',{name:'继续删除'}).click();await page.locator('.modal').waitFor({state:'detached'});assert.equal(dialogs,2);
+  let nativeDialogs=0;page.on('dialog',d=>{nativeDialogs++;d.accept()});
+  await page.locator('#nav button[data-view="assets"]').click();await page.locator('.asset-type-select').first().selectOption('ip');await page.locator('.card').click();await page.getByRole('button',{name:'删除'}).click();await page.locator('.modal input[placeholder="删除原因"]').fill('撤销测试数据');await page.getByRole('button',{name:'继续删除'}).click();
+  // 两步 Radix Dialog 删除确认：步骤二默认聚焦取消，保留后端引用错误与原因，零原生 confirm
+  const cancelBtn=page.locator('.modal').getByRole('button',{name:'取消'});
+  await cancelBtn.waitFor({state:'visible'});
+  assert.equal(await cancelBtn.evaluate(el=>el===document.activeElement),true);
+  await page.getByRole('button',{name:'确认永久删除'}).click();await page.locator('.modal .error').getByText(/service:app/).waitFor();await page.getByRole('button',{name:'确认永久删除'}).click();await page.locator('.modal').waitFor({state:'detached'});assert.equal(nativeDialogs,0);
   assert.deepEqual(writes.map(x=>x.action),['create','create','create','create','create','update','verify','note','offline','restore','delete']);
  }finally{await browser.close()}
 });

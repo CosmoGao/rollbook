@@ -51,6 +51,11 @@ for(const canChange of [true,false,undefined]) test('账号入口与设置：'+S
   await page.locator('.account-avatar').click();
   await page.getByRole('menuitem',{name:'个人设置'}).click();
   await page.getByRole('button',{name:'退出所有设备'}).click();
+  const confirmDialog=page.locator('.confirm-dialog');
+  await confirmDialog.waitFor({state:'visible'});
+  // 破坏性确认框默认聚焦取消按钮
+  assert.equal(await confirmDialog.getByRole('button',{name:'取消'}).evaluate(el=>el===document.activeElement),true);
+  await confirmDialog.getByRole('button',{name:'退出所有设备'}).click();
   await page.locator('#login-form').waitFor({state:'visible'});
   assert.deepEqual(calls,['/api/auth/logout-all']);
  }finally{await browser.close()}

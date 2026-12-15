@@ -78,7 +78,11 @@ test('统一设置分组草稿、结构化预览与窄屏导航',async()=>{
   }
   await page.getByRole('button',{name:/LDAP \/ LDAPS/}).click();assert.equal(await page.getByLabel('服务器 URL').inputValue(),'ldaps://draft.example');
   await page.setViewportSize({width:1440,height:900});
-  page.once('dialog',dialog=>dialog.dismiss());await page.locator('#nav button[data-view=overview]').click();
+  await page.locator('#nav button[data-view=overview]').click();
+  const leaveDialog=page.locator('.confirm-dialog');
+  await leaveDialog.waitFor({state:'visible'});
+  await leaveDialog.getByRole('button',{name:'留在当前页'}).click();
+  await leaveDialog.waitFor({state:'detached'});
   assert.equal(new URL(page.url()).pathname,'/settings');
   await page.emulateMedia({forcedColors:'active'});assert.match(await page.locator('.settings-unsaved').first().innerText(),/未保存/);
  }finally{await browser.close()}

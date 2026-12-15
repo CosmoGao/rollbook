@@ -32,7 +32,8 @@ test('React 六项菜单、搜索快捷键及移动布局', async t=>{
     await page.locator('#app').waitFor({state:'visible'});
     await page.locator('.modal-backdrop').waitFor({state:'visible'});
     await page.getByRole('button',{name:'稍后再说'}).click();
-    assert.equal(await page.locator('#nav button').count(),6);
+    assert.equal(await page.locator('#nav button').count(),7);
+    assert.equal(await page.locator('#nav button[data-view="changes"]').count(),1);
     if(process.env.ROLLBOOK_SCREENSHOT_DIR&&viewport.width<760){fs.mkdirSync(process.env.ROLLBOOK_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.ROLLBOOK_SCREENSHOT_DIR,'mobile-overview.png'),fullPage:true})}
     assert.match(await page.locator('#build-version').innerText(),/v0.4.2/);
     if(viewport.width>760){
@@ -48,8 +49,8 @@ test('React 六项菜单、搜索快捷键及移动布局', async t=>{
       await page.getByRole('button',{name:'打开菜单'}).click();
       await page.locator('.mobile-drawer button').filter({hasText:'资产'}).click();
       await page.getByRole('heading',{name:'资产维护'}).waitFor();await shot(page,'mobile-assets-light');
-      for(const [label,file,selector] of [['拓扑','mobile-topology-light','.flow-container'],['待处理','mobile-pending-light','.controls'],['Agent 接入','mobile-agent-light','#content'],['设置','mobile-settings-light','#content']]){await page.getByRole('button',{name:'打开菜单'}).click();await page.locator('.mobile-drawer button').filter({hasText:label}).click();await page.locator(selector).first().waitFor();await shot(page,file)}
-      await page.locator('.top-controls .theme-control select').selectOption('dark');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await shot(page,'mobile-settings-dark');
+      for(const [label,file,selector] of [['拓扑','mobile-topology-light','.flow-container'],['待处理','mobile-pending-light','.controls'],['变更与上下文','mobile-changes-light','#content'],['Agent 接入','mobile-agent-light','#content'],['设置','mobile-settings-light','#content']]){await page.getByRole('button',{name:'打开菜单'}).click();await page.locator('.mobile-drawer button').filter({hasText:label}).click();await page.locator(selector).first().waitFor();await shot(page,file)}
+      await page.locator('.top-controls .theme-toggle').click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await shot(page,'mobile-settings-dark');
       if(process.env.ROLLBOOK_SCREENSHOT_DIR){for(const [label,file,selector] of [['总览','mobile-overview-dark','.overview-layout'],['资产','mobile-assets-dark','.asset-toolbar'],['拓扑','mobile-topology-dark','.flow-container'],['待处理','mobile-pending-dark','#content'],['Agent 接入','mobile-agent-dark','#content']]){await page.getByRole('button',{name:'打开菜单'}).click();await page.locator('.mobile-drawer button').filter({hasText:label}).click();await page.locator(selector).first().waitFor();await shot(page,file)}}
     }
     assert.deepEqual(errors,[]);
@@ -121,7 +122,7 @@ test('资产、拓扑、待处理、Key 与设置在新构建中可操作',async
   await page.getByRole('heading',{name:'设置',exact:true}).waitFor();await shot(page,'desktop-settings-light');
   await page.getByRole('button',{name:'备份与恢复'}).click();
   await page.getByRole('heading',{name:'备份与恢复'}).waitFor();await shot(page,'desktop-backup-light');
-  await page.locator('.top-controls .theme-control select').selectOption('dark');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await shot(page,'desktop-backup-dark');
+  await page.locator('.top-controls .theme-toggle').click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await shot(page,'desktop-backup-dark');
   await page.locator('#nav button[data-view="overview"]').click();await page.locator('.overview-layout').waitFor();await shot(page,'desktop-overview-dark');
   if(process.env.ROLLBOOK_SCREENSHOT_DIR){for(const [view,file,selector] of [['assets','desktop-assets-dark','.asset-toolbar'],['topology','desktop-topology-dark','.flow-container'],['pendingHub','desktop-pending-dark','#content'],['agent','desktop-agent-dark','#content'],['settings','desktop-settings-dark','#content']]){await page.locator(`#nav button[data-view="${view}"]`).click();await page.locator(selector).first().waitFor();await shot(page,file)}}
   await page.close();
@@ -195,8 +196,12 @@ test('待处理页可批准提议、核实资产和检查版本',async t=>{
   await page.getByRole('button',{name:'批准',exact:true}).click();
   await page.getByRole('tab',{name:'待核实'}).click();
   await page.getByText('待核实主机').waitFor();
-  page.once('dialog',dialog=>dialog.accept('巡检'));
   await page.getByRole('button',{name:'核实',exact:true}).click();
+  const promptDialog=page.locator('.prompt-dialog');
+  await promptDialog.waitFor({state:'visible'});
+  await promptDialog.locator('#service-prompt-input').fill('巡检');
+  await promptDialog.getByRole('button',{name:'确认核实'}).click();
+  await promptDialog.waitFor({state:'detached'});
   await page.getByRole('tab',{name:'有新版本'}).click();
   await page.getByText('待更新服务').waitFor();
   await page.getByRole('button',{name:'立即检查'}).click();

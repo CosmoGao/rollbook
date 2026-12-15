@@ -103,8 +103,11 @@ test('认证设置：浅深主题、320/1280、键盘、只写凭据和失败反
   await page.getByRole('menuitem',{name:'改密码'}).click();
   await page.getByLabel('当前密码').fill('Old1234!');
   await page.getByLabel('新密码').fill('New1234!');
-  page.once('dialog',dialog=>dialog.dismiss());
   await page.getByRole('button',{name:'修改并重新登录'}).click();
+  const leaveDialog=page.locator('.confirm-dialog');
+  await leaveDialog.waitFor({state:'visible'});
+  await leaveDialog.getByRole('button',{name:'留在当前页'}).click();
+  await leaveDialog.waitFor({state:'detached'});
   assert.equal(passwordWrites,0);
   await page.getByRole('button',{name:'取消'}).click();
   assert.equal(await page.getByLabel('Issuer').inputValue(),'https://changed.example');

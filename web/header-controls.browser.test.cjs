@@ -29,7 +29,7 @@ async function capture(page,theme,width,selector,state){
  return result;
 }
 
-test('HEADER 搜索与主题控件在浅深、宽窄视口保持单一外框和完整操作',async()=>{
+test('HEADER 搜索与主题/账户控件在浅深、宽窄视口保持单一外框和完整操作',async()=>{
  const browser=await chromium.launch({headless:true});
  try{
   for(const theme of ['light','dark'])for(const width of [1280,390,320]){
@@ -45,10 +45,13 @@ test('HEADER 搜索与主题控件在浅深、宽窄视口保持单一外框和�
    });
    await installBundle(page);await page.goto('http://rollbook.test/');
    await page.getByRole('button',{name:'稍后再说'}).click();
+   // 顶栏不再包含语言与主题下拉框
+   assert.equal(await page.locator('header.topbar select').count(),0);
    const search=width===1280?'form.top-search':'form.mobile-search';
    const form=page.locator(search),input=form.locator('input');
    await form.waitFor({state:'visible'});
    assert.equal(await page.locator(width===1280?'form.mobile-search':'form.top-search').isVisible(),false);
+   if(width===1280)assert.equal(await form.locator('kbd').textContent(),'⌘K');
    await capture(page,theme,width,search,'idle');
    await form.hover();await capture(page,theme,width,search,'hover');
    await input.focus();
@@ -67,23 +70,28 @@ test('HEADER 搜索与主题控件在浅深、宽窄视口保持单一外框和�
    assert.equal(await page.locator('.search-box input').evaluate(el=>el===document.activeElement),true);
    await page.keyboard.press('Meta+k');
    await page.waitForFunction(()=>document.activeElement===document.querySelector('.search-box input'));
-   const header=page.locator('header.topbar label.theme-control');
-   await header.waitFor({state:'visible'});
-   await capture(page,theme,width,'header.topbar label.theme-control','idle');
-   await header.hover();await capture(page,theme,width,'header.topbar label.theme-control','hover');
-   const select=header.locator('select');await select.focus();
-   await capture(page,theme,width,'header.topbar label.theme-control','focus');
-   await select.press('Space');await capture(page,theme,width,'header.topbar label.theme-control','open');
-   await select.press('Escape');
-   await select.selectOption(theme==='light'?'dark':'light');
-   assert.equal(await page.evaluate(()=>localStorage.getItem('rollbook.theme')),theme==='light'?'dark':'light');
-   assert.equal(await page.locator('html').getAttribute('data-theme'),theme==='light'?'dark':'light');
+   // 单键主题切换图标按钮
+   const toggle=page.locator('header.topbar button.theme-toggle');
+   await toggle.waitFor({state:'visible'});
+   const toggleBox=await toggle.boundingBox();
+   const minTarget=width<768?44:36;
+   assert.ok(toggleBox&&toggleBox.width>=minTarget&&toggleBox.height>=minTarget,JSON.stringify({width,toggleBox}));
+   const expectedNext=theme==='light'?'dark':'light';
+   await toggle.click();
+   assert.equal(await page.evaluate(()=>localStorage.getItem('rollbook.theme')),expectedNext);
+   assert.equal(await page.locator('html').getAttribute('data-theme'),expectedNext);
    await page.reload();
-   await page.waitForFunction(expected=>document.documentElement.dataset.theme===expected,theme==='light'?'dark':'light');
-   assert.equal(await page.locator('html').getAttribute('data-theme'),theme==='light'?'dark':'light');
+   await page.waitForFunction(expected=>document.documentElement.dataset.theme===expected,expectedNext);
+   assert.equal(await page.locator('html').getAttribute('data-theme'),expectedNext);
+   // 账户弹出菜单提供三态主题与语言入口
+   await page.locator('header.topbar button.account-avatar').click();
+   const popover=page.locator('.account-popover');
+   await popover.waitFor({state:'visible'});
+   assert.equal(await popover.getByRole('menuitemradio',{name:'跟随系统'}).count(),1);
+   assert.equal(await popover.getByRole('menuitemradio',{name:'English'}).count(),1);
+   await page.keyboard.press('Escape');
    // 搜索页挂载时会自动聚焦页面搜索框，先等它完成，再检查 HEADER 的焦点环。
    await page.locator('.search-box input').waitFor({state:'visible'});
-   if(width===1280)await page.waitForFunction(()=>document.activeElement===document.querySelector('.search-box input'));
    await page.emulateMedia({forcedColors:'active'});
    const forcedSearch=page.locator(search);
    await forcedSearch.locator('input').focus();
@@ -93,16 +101,12 @@ test('HEADER 搜索与主题控件在浅深、宽窄视口保持单一外框和�
     active:document.activeElement?.outerHTML,
     focusWithin:el.matches(':focus-within'),
     forcedColors:matchMedia('(forced-colors: active)').matches,
-    styles:[...document.styleSheets].map(sheet=>({href:sheet.href,disabled:sheet.disabled})),
    }));
    const forcedContext=JSON.stringify({theme,width,search,forcedFocus});
    assert.equal(forcedFocus.forcedColors,true,forcedContext);
    assert.equal(forcedFocus.focusWithin,true,forcedContext);
    assert.equal(forcedFocus.outline,'solid',forcedContext);
    assert.equal(forcedFocus.offset,'0px',forcedContext);
-   await page.locator('header.topbar label.theme-control select').focus();
-   const forcedTheme=await page.locator('header.topbar label.theme-control').evaluate(el=>({outline:getComputedStyle(el).outlineStyle,offset:getComputedStyle(el).outlineOffset}));
-   assert.equal(forcedTheme.outline,'solid');assert.equal(forcedTheme.offset,'0px');
    await page.close();
   }
  }finally{await browser.close()}

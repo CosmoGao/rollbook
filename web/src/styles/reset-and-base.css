@@ -1,0 +1,176 @@
+@layer base {
+  :root {
+    font-family: var(--font-sans);
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+    color: var(--color-text);
+    background-color: var(--color-bg);
+    font-synthesis: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    min-width: 0;
+    overflow-x: hidden;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  /* 全站链接强制使用 --color-link 系列令牌，严禁复用实心 --color-primary */
+  a {
+    color: var(--color-link);
+    text-decoration: none;
+  }
+
+  a:hover {
+    color: var(--color-link-hover);
+    text-decoration: underline;
+  }
+
+  a:active {
+    color: var(--color-link-active);
+  }
+
+  h1 {
+    font-size: var(--font-size-title-lg);
+    line-height: var(--line-height-title-lg);
+    font-weight: var(--font-weight-heading);
+    letter-spacing: -0.02em;
+    margin: 0 0 6px;
+    overflow-wrap: anywhere;
+  }
+
+  h2 {
+    font-size: var(--font-size-title-sm);
+    line-height: var(--line-height-title-sm);
+    font-weight: var(--font-weight-heading);
+    margin: 0 0 12px;
+    overflow-wrap: anywhere;
+  }
+
+  h3 {
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+    font-weight: var(--font-weight-heading);
+    margin: 0 0 10px;
+    overflow-wrap: anywhere;
+  }
+
+  code,
+  pre,
+  kbd,
+  .mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .muted {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+  }
+
+  .hint {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-small);
+    margin: 8px 0;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .skip-link {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    z-index: 1000;
+    transform: translateY(-150%);
+    padding: 8px 12px;
+    background: var(--color-surface);
+    color: var(--color-link);
+    border: var(--border-width) solid var(--color-control-border);
+    border-radius: var(--radius-control);
+  }
+
+  .skip-link:focus {
+    transform: none;
+  }
+
+  :focus-visible {
+    outline: var(--focus-width) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    font-size: var(--font-size-mobile);
+    line-height: var(--line-height-mobile);
+  }
+
+  body {
+    font-size: var(--font-size-mobile);
+    line-height: var(--line-height-mobile);
+  }
+}
+
+/* 非分层规则确保 [hidden] 与减弱动态偏好在级联中始终优先 */
+[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
+    scroll-behavior: auto;
+  }
+}
