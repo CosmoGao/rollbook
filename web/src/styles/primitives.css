@@ -1332,6 +1332,299 @@
   }
 
   /* =========================================================
+     8.5 悬浮 Command Palette（⌘K 命令面板）
+     ========================================================= */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .command-palette-backdrop {
+    z-index: calc(var(--z-overlay) + 4);
+  }
+
+  .command-palette {
+    position: fixed;
+    top: min(14vh, 112px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: calc(var(--z-overlay) + 5);
+    width: min(640px, calc(100vw - 24px));
+    max-height: min(620px, calc(100dvh - 48px));
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--color-surface);
+    color: var(--color-text);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-overlay);
+  }
+
+  .command-palette-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-bottom: var(--border-width) solid var(--color-border);
+    background: var(--color-surface);
+    flex: none;
+    transition: border-color var(--duration-fast);
+  }
+
+  .command-palette-head:focus-within {
+    border-bottom-color: var(--color-focus);
+  }
+
+  .command-palette-search-icon {
+    flex: none;
+    color: var(--color-text-muted);
+  }
+
+  .command-palette-head input.command-palette-input,
+  .command-palette-head input.command-palette-input:focus-visible:not(:disabled) {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: var(--control-h);
+    height: var(--control-h);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--color-text);
+    font-size: var(--font-size-title-sm);
+    line-height: var(--line-height-title-sm);
+    outline: 0;
+    box-shadow: none;
+  }
+
+  .command-palette-clear,
+  .command-palette-close {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    min-width: var(--control-h-compact);
+    min-height: var(--control-h-compact);
+    padding: 0 6px;
+    border: var(--border-width) solid transparent;
+    border-radius: var(--radius-badge);
+    background: transparent;
+    color: var(--color-text-muted);
+  }
+
+  .command-palette-clear:hover,
+  .command-palette-close:hover {
+    background: var(--color-surface-hover);
+    color: var(--color-text);
+  }
+
+  .command-palette-close kbd {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1;
+    padding: 3px 6px;
+    border-radius: 4px;
+    border: var(--border-width) solid var(--color-border);
+    background: var(--color-surface-hover);
+    color: var(--color-text-muted);
+  }
+
+  .command-palette-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .command-palette-status,
+  .command-palette-empty {
+    padding: 20px 12px;
+    text-align: center;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-body);
+  }
+
+  .command-palette-error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius-control);
+    background: var(--color-danger-subtle);
+    color: var(--color-danger-on-subtle);
+    font-size: var(--font-size-body);
+  }
+
+  .command-palette-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .command-palette-group-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 10px;
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-small);
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+
+  .command-palette-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 8px 10px;
+    border-radius: var(--radius-control);
+    border: var(--border-width) solid transparent;
+    color: var(--color-text);
+    cursor: pointer;
+    transition: background-color var(--duration-fast), color var(--duration-fast),
+      border-color var(--duration-fast);
+  }
+
+  .command-palette-item > svg {
+    flex: none;
+    color: var(--color-text-muted);
+  }
+
+  .command-palette-item:hover {
+    background: var(--color-surface-hover);
+  }
+
+  .command-palette-item.is-active,
+  .command-palette-item[aria-selected='true'] {
+    background: var(--color-selected-bg);
+    color: var(--color-selected-fg);
+  }
+
+  .command-palette-item.is-active > svg,
+  .command-palette-item[aria-selected='true'] > svg {
+    color: var(--color-selected-fg);
+  }
+
+  .command-palette-type {
+    flex: none;
+  }
+
+  .command-palette-item-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .command-palette-item-title {
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  .command-palette-item-meta {
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-small);
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .command-palette-item.is-active .command-palette-item-meta,
+  .command-palette-item[aria-selected='true'] .command-palette-item-meta {
+    color: var(--color-selected-fg);
+  }
+
+  .command-palette-ip,
+  .command-palette-item-path {
+    flex: none;
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-small);
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+
+  .command-palette-item.is-active .command-palette-ip,
+  .command-palette-item[aria-selected='true'] .command-palette-ip,
+  .command-palette-item.is-active .command-palette-item-path,
+  .command-palette-item[aria-selected='true'] .command-palette-item-path {
+    color: var(--color-selected-fg);
+  }
+
+  .command-palette-footer {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+    border-top: var(--border-width) solid var(--color-border);
+    background: var(--color-bg);
+  }
+
+  .command-palette-hints {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-small);
+  }
+
+  .command-palette-hints kbd {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: var(--border-width) solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+    margin-right: 2px;
+  }
+
+  .command-palette-full-search {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--control-h-compact);
+    padding: 4px 10px;
+    border: var(--border-width) solid transparent;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-link);
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+    font-weight: var(--font-weight-label);
+    margin-left: auto;
+  }
+
+  .command-palette-full-search:hover {
+    background: var(--color-surface-hover);
+    color: var(--color-link-hover);
+    text-decoration: underline;
+  }
+
+  .command-palette-full-search:active {
+    background: var(--color-surface-active);
+    color: var(--color-link-active);
+  }
+
+  /* =========================================================
      8. Toast 提示层
      ========================================================= */
   .toast-viewport {
@@ -1563,6 +1856,36 @@
       left: 16px;
       max-width: none;
     }
+
+    .command-palette {
+      top: 12px;
+      width: calc(100vw - 16px);
+      max-height: calc(100dvh - 24px);
+    }
+
+    .command-palette-head input.command-palette-input,
+    .command-palette-head input.command-palette-input:focus-visible:not(:disabled) {
+      min-height: var(--control-h-touch);
+      height: var(--control-h-touch);
+      font-size: var(--font-size-mobile);
+    }
+
+    .command-palette-clear,
+    .command-palette-close,
+    .command-palette-item,
+    .command-palette-full-search {
+      min-height: var(--control-h-touch);
+    }
+
+    .command-palette-hints {
+      display: none;
+    }
+
+    .command-palette-full-search {
+      width: 100%;
+      justify-content: center;
+      font-size: var(--font-size-mobile);
+    }
   }
 
   @media (pointer: coarse) {
@@ -1649,5 +1972,16 @@
 
   .catalog-table tbody tr:focus-visible {
     outline: var(--focus-width) solid Highlight;
+  }
+
+  .command-palette {
+    border-color: CanvasText;
+  }
+
+  .command-palette-item.is-active,
+  .command-palette-item[aria-selected='true'] {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
   }
 }

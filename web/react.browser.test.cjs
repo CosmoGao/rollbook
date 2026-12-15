@@ -38,8 +38,10 @@ test('React 六项菜单、搜索快捷键及移动布局', async t=>{
     assert.match(await page.locator('#build-version').innerText(),/v0.4.2/);
     if(viewport.width>760){
       await page.keyboard.press('Control+k');
-      await page.locator('.search-box input').waitFor({state:'visible'});
-      await page.locator('.top-search input').fill('Overleaf');await page.locator('.top-search input').press('Enter');
+      const palette=page.locator('.command-palette');
+      await palette.waitFor({state:'visible'});
+      await palette.locator('.command-palette-input').fill('Overleaf');
+      await palette.locator('.command-palette-full-search').click();
       await page.locator('.search-box input').waitFor({state:'visible'});assert.equal(await page.locator('.search-box input').inputValue(),'Overleaf');
       await page.locator('#nav button[data-view="topology"]').click();
       await page.locator('.flow-container').waitFor({state:'visible'});
@@ -193,6 +195,7 @@ test('待处理页可批准提议、核实资产和检查版本',async t=>{
   });
   await page.goto('http://rollbook.test/pending');
   await page.locator('.proposal-diff').first().waitFor();
+  assert.equal((await page.locator('.proposal-diff ins.diff-new').first().innerText()).trim(),'新名称');
   await page.getByRole('button',{name:'批准',exact:true}).click();
   await page.getByRole('tab',{name:'待核实'}).click();
   await page.getByText('待核实主机').waitFor();

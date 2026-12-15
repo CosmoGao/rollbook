@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { BrowserRouter } from 'react-router-dom';
@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { BrandMark } from './components/ui/brand-mark';
 import { Button } from './components/ui/button';
+import { CommandPalette } from './components/CommandPalette';
 import { AppOverlayHost, openConfirm } from './components/ui/dialog-service';
 import { DropdownMenu, DropdownMenuSeparator } from './components/ui/dropdown-menu';
 import { queryClient } from './lib/query-client';
@@ -97,6 +98,8 @@ const en = {
   '退出所有清册浏览器会话（包括当前会话）？这不会退出上游 SSO，也不会撤销 API Key。':
     'Sign out of all Rollbook browser sessions, including this one? Upstream SSO and API Keys are unaffected.',
   '搜索 IP、服务…': 'Search IP or service…',
+  '搜索 IP、服务或命令…': 'Search IP, service, or command…',
+  打开命令面板: 'Open command palette',
   搜索: 'Search',
   取消: 'Cancel',
   切换主题: 'Change theme',
@@ -213,6 +216,8 @@ function App() {
   const { t, i18n } = useTranslation();
   const [legacy, setLegacy] = useState<Legacy | null>(null);
   const [session, setSession] = useState<string | null>(null);
+  const sessionRef = useRef<string | null>(session);
+  sessionRef.current = session;
   const [canChangePassword, setCanChangePassword] = useState(true);
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountError, setAccountError] = useState('');
@@ -229,7 +234,8 @@ function App() {
   );
   const [mobile, setMobile] = useState(false);
   const [term, setTerm] = useState('');
-  const [mobileTerm, setMobileTerm] = useState('');
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteRestoreTarget, setPaletteRestoreTarget] = useState<HTMLElement | null>(null);
   const [currentView, setCurrentView] = useState('overview');
   const [loginBusy, setLoginBusy] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -313,11 +319,10 @@ function App() {
     };
   }, []);
 
-  // 每次进入登录态都重新读取服务端生效方式；保存身份源后无需刷新页面。
+  // 退出登录或会话失效重新进入登录态时，重新读取服务端生效方式；保存身份源后无需刷新页面。
   useEffect(() => {
-    if (!legacy || authLoading || session !== null) return;
+    if (!legacy || authLoading || session !== null || configReady) return;
     let active = true;
-    setConfigReady(false);
     legacy
       .api('/api/config')
       .then((config) => {
@@ -341,10 +346,19 @@ function App() {
     return () => {
       active = false;
     };
-  }, [legacy, authLoading, session]);
+  }, [legacy, authLoading, session, configReady]);
 
   useEffect(() => {
-    const unauthorized = () => setSession(null);
+    const unauthorized = () => {
+      const hadSession = sessionRef.current !== null;
+      sessionRef.current = null;
+      setPaletteOpen(false);
+      setAccountOpen(false);
+      setPasswordOpen(false);
+      setMobile(false);
+      if (hadSession) setConfigReady(false);
+      setSession(null);
+    };
     const refresh = () => void queryClient.invalidateQueries({ queryKey: ['pending-count'] });
     window.addEventListener('rollbook:unauthorized', unauthorized);
     window.addEventListener('rollbook:session', refresh);
@@ -403,17 +417,29 @@ function App() {
     document.documentElement.lang = i18n.language;
   }, [i18n.language]);
 
+  const openPalette = (trigger?: HTMLElement | null) => {
+    if (!session) return;
+    const target =
+      trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setPaletteRestoreTarget(target);
+    setPaletteOpen(true);
+  };
+
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
+      if (!session) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        nav('search');
-        setTimeout(() => document.querySelector<HTMLInputElement>('.search-box input')?.focus(), 0);
+        if (paletteOpen) {
+          setPaletteOpen(false);
+        } else {
+          openPalette();
+        }
       }
     };
     document.addEventListener('keydown', listener);
     return () => document.removeEventListener('keydown', listener);
-  }, [legacy]);
+  }, [session, paletteOpen]);
 
   const setLanguage = async (value: string) => {
     if (legacy && !(await legacy.canLeaveSettings())) return;
@@ -465,7 +491,9 @@ function App() {
     setAccountError('');
     try {
       await legacy.api('/api/auth/logout', { method: 'POST' });
+      setPaletteOpen(false);
       setAccountOpen(false);
+      setMobile(false);
       setConfigReady(false);
       setSession(null);
       history.pushState({}, '', '/');
@@ -488,6 +516,8 @@ function App() {
     setAccountError('');
     try {
       await legacy.api('/api/auth/logout-all', { method: 'POST' });
+      setPaletteOpen(false);
+      setMobile(false);
       setConfigReady(false);
       setSession(null);
       history.pushState({}, '', '/');
@@ -509,6 +539,9 @@ function App() {
         body: JSON.stringify({ old_password: data.get('old'), new_password: data.get('next') }),
       });
       setPasswordOpen(false);
+      setPaletteOpen(false);
+      setAccountOpen(false);
+      setMobile(false);
       setConfigReady(false);
       setSession(null);
     } catch (error) {
@@ -764,28 +797,23 @@ function App() {
               Rollbook
             </span>
 
-            <form
+            <button
+              type="button"
               className="top-search"
-              onSubmit={(event) => {
-                event.preventDefault();
-                legacy?.setSearchQuery(term);
-                nav('search');
-              }}
+              aria-label={t('search')}
+              aria-haspopup="dialog"
+              aria-expanded={paletteOpen}
+              aria-keyshortcuts="Control+K Meta+K"
+              onClick={(event) => openPalette(event.currentTarget)}
             >
               <Search size={16} aria-hidden="true" />
-              <input
-                value={term}
-                onChange={(event) => {
-                  setTerm(event.target.value);
-                  window.dispatchEvent(new CustomEvent('rollbook:search', { detail: event.target.value }));
-                }}
-                placeholder={t('search')}
-                aria-label={t('search')}
-              />
+              <span className={'top-search-label' + (term ? ' has-term' : '')}>
+                {term || t('搜索 IP、服务或命令…')}
+              </span>
               <kbd className="search-kbd" aria-hidden="true">
                 ⌘K
               </kbd>
-            </form>
+            </button>
 
             <div className="top-controls">
               <button
@@ -923,30 +951,55 @@ function App() {
               )}
             </div>
 
-            <form
+            <button
+              type="button"
               id="mobile-search"
               className="mobile-search"
-              role="search"
-              onSubmit={(event) => {
-                event.preventDefault();
-                legacy?.setSearchQuery(mobileTerm);
-                nav('search');
-              }}
+              aria-label={t('搜索')}
+              aria-haspopup="dialog"
+              aria-expanded={paletteOpen}
+              aria-keyshortcuts="Control+K Meta+K"
+              onClick={(event) => openPalette(event.currentTarget)}
             >
-              <input
-                type="search"
-                aria-label={t('搜索')}
-                placeholder={t('搜索 IP、服务…')}
-                value={mobileTerm}
-                onChange={(event) => setMobileTerm(event.target.value)}
-                autoComplete="off"
-              />
-              <button type="submit">{t('搜索')}</button>
-            </form>
+              <Search size={16} aria-hidden="true" />
+              <span className={'mobile-search-label' + (term ? ' has-term' : '')}>
+                {term || t('搜索 IP、服务…')}
+              </span>
+              <kbd className="search-kbd" aria-hidden="true">
+                ⌘K
+              </kbd>
+            </button>
           </header>
           <main id="content" className="content" tabIndex={-1} />
         </div>
       </div>
+
+      {session && legacy && (
+        <CommandPalette
+          open={paletteOpen}
+          onOpenChange={setPaletteOpen}
+          api={legacy.api}
+          effectiveTheme={effectiveTheme}
+          onNavigate={nav}
+          onOpenAsset={(id, type) => {
+            void legacy.canLeaveSettings().then((ok) => {
+              if (ok) legacy.openObject(id, type);
+            });
+          }}
+          onOpenFullSearch={(queryText) => {
+            setTerm(queryText);
+            legacy.setSearchQuery(queryText);
+            nav('search');
+          }}
+          onCreateAsset={() => {
+            void legacy.canLeaveSettings().then((ok) => {
+              if (ok) legacy.openNewAsset('host');
+            });
+          }}
+          onToggleTheme={toggleQuickTheme}
+          restoreFocusTarget={paletteRestoreTarget}
+        />
+      )}
 
       <Dialog.Root open={passwordOpen && canChangePassword} onOpenChange={setPasswordOpen}>
         <Dialog.Portal>

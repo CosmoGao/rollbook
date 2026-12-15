@@ -29,11 +29,13 @@ type GraphEdge = { from: string; to: string; kind: string; count?: number };
 type Graph = { nodes?: string[]; details?: GraphDetail[]; edges?: GraphEdge[] };
 
 let root: Root | undefined;
+let mountedTarget: Element | undefined;
 
 export function unmountFlow() {
   if (root) {
     root.unmount();
     root = undefined;
+    mountedTarget = undefined;
   }
 }
 
@@ -48,6 +50,7 @@ function FlowCanvas({
   showMiniMap,
   details,
   onOpen,
+  viewportKey,
 }: {
   nodes: Node[];
   edges: Edge[];
@@ -55,6 +58,7 @@ function FlowCanvas({
   showMiniMap: boolean;
   details: GraphDetail[];
   onOpen: (id: string, type: string) => void;
+  viewportKey?: string;
 }) {
   const [colorMode, setColorMode] = useState<ColorMode>(readColorMode);
 
@@ -70,6 +74,7 @@ function FlowCanvas({
 
   return (
     <ReactFlow
+      key={viewportKey || 'flow'}
       colorMode={colorMode}
       nodes={nodes}
       edges={edges}
@@ -80,9 +85,15 @@ function FlowCanvas({
         onOpen(node.id, details.find((item) => item.id === node.id)?.type || node.id.split(':')[0])
       }
     >
-      <Background />
+      <Background gap={20} size={1} />
       <Controls />
-      {showMiniMap && <MiniMap />}
+      {showMiniMap && (
+        <MiniMap
+          pannable
+          zoomable
+          nodeBorderRadius={6}
+        />
+      )}
     </ReactFlow>
   );
 }
@@ -91,13 +102,17 @@ export function mountFlow(
   target: Element,
   data: Graph,
   onOpen: (id: string, type: string) => void,
-  direction: 'TB' | 'LR' = 'TB'
+  direction: 'TB' | 'LR' = 'TB',
+  viewportKey?: string
 ) {
-  unmountFlow();
+  if (root && mountedTarget !== target) {
+    unmountFlow();
+  }
   const details: GraphDetail[] = data.details?.length
     ? data.details
     : (data.nodes || []).map((id) => ({ id, name: id, type: id.split(':')[0] }));
   const ids = new Set(details.map((item) => item.id));
+  const focusIds = new Set(details.filter((item) => item.focus).map((item) => item.id));
   const links = (data.edges || []).filter((edge) => ids.has(edge.from) && ids.has(edge.to));
   const graph = new dagre.graphlib.Graph();
   graph.setGraph({
@@ -109,7 +124,7 @@ export function mountFlow(
     ranker: 'network-simplex',
   });
   graph.setDefaultEdgeLabel(() => ({}));
-  for (const item of details) graph.setNode(item.id, { width: item.width || 190, height: item.height || 66 });
+  for (const item of details) graph.setNode(item.id, { width: item.width || 200, height: item.height || 68 });
   for (const edge of links) {
     if (!links.some((link) => link.kind === '包含') || ['包含', '宿主', '父主机'].includes(edge.kind)) {
       graph.setEdge(edge.from, edge.to);
@@ -154,13 +169,19 @@ export function mountFlow(
 
   const nodes: Node[] = details.map((item) => {
     const p = graph.node(item.id);
-    const width = item.width || 190;
-    const height = item.height || 66;
+    const width = item.width || 200;
+    const height = item.height || 68;
+    const isCustomCard = Boolean(item.label);
     return {
       id: item.id,
       sourcePosition: direction === 'LR' ? Position.Right : Position.Bottom,
       targetPosition: direction === 'LR' ? Position.Left : Position.Top,
       position: { x: p.x - width / 2, y: p.y - height / 2 },
+      className: isCustomCard
+        ? 'flow-node-site'
+        : item.focus
+          ? 'flow-node-standard flow-node-focused'
+          : 'flow-node-standard',
       data: {
         label: item.label || (
           <span className="flow-label">
@@ -172,32 +193,55 @@ export function mountFlow(
           </span>
         ),
       },
-      style: {
-        width,
-        height,
-        border: item.focus ? '2px solid var(--color-focus)' : '1px solid var(--color-control-border)',
-        borderRadius: 'var(--radius-control)',
-        padding: item.label ? 0 : 8,
-        background: 'var(--color-selected-bg)',
-        color: 'var(--color-selected-fg)',
-      },
+      style: isCustomCard
+        ? {
+            width,
+            height,
+            padding: 0,
+            border: '1px solid var(--color-border)',
+            borderRadius: 'var(--radius-card)',
+            background: 'var(--color-surface)',
+            color: 'var(--color-text)',
+            boxShadow: 'var(--shadow-card)',
+          }
+        : {
+            width,
+            height,
+            padding: 10,
+            border: item.focus ? '2px solid var(--color-focus)' : '1px solid var(--color-control-border)',
+            borderRadius: 'var(--radius-control)',
+            background: item.focus ? 'var(--color-selected-bg)' : 'var(--color-surface)',
+            color: item.focus ? 'var(--color-selected-fg)' : 'var(--color-text)',
+            boxShadow: 'var(--shadow-card)',
+          },
     };
   });
 
-  const edges: Edge[] = links.map((edge, index) => ({
-    id: `${edge.from}-${edge.to}-${index}`,
-    source: edge.from,
-    target: edge.to,
-    label: edge.kind + (edge.count && edge.count > 1 ? ' · ' + edge.count : ''),
-    labelBgPadding: [6, 3],
-    labelBgBorderRadius: 4,
-    className: ['包含', '宿主', '父主机'].includes(edge.kind) ? 'flow-structural' : 'flow-relation',
-    markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--color-text-muted)' },
-    style: {
-      stroke: 'var(--color-text-muted)',
-      strokeWidth: edge.count && edge.count > 1 ? 2 : 1,
-    },
-  }));
+  const edges: Edge[] = links.map((edge, index) => {
+    const isStructural = ['包含', '宿主', '父主机'].includes(edge.kind);
+    const isHighlighted = focusIds.has(edge.from) || focusIds.has(edge.to);
+    const strokeColor = isHighlighted
+      ? 'var(--color-link)'
+      : isStructural
+        ? 'var(--color-control-border)'
+        : 'var(--color-text-muted)';
+    return {
+      id: `${edge.from}-${edge.to}-${index}`,
+      source: edge.from,
+      target: edge.to,
+      label: edge.kind + (edge.count && edge.count > 1 ? ' · ' + edge.count : ''),
+      labelBgPadding: [6, 3],
+      labelBgBorderRadius: 4,
+      className:
+        (isStructural ? 'flow-structural' : 'flow-relation') +
+        (isHighlighted ? ' flow-edge-highlighted' : ''),
+      markerEnd: { type: MarkerType.ArrowClosed, color: strokeColor },
+      style: {
+        stroke: strokeColor,
+        strokeWidth: isHighlighted ? 2 : edge.count && edge.count > 1 ? 1.75 : 1.25,
+      },
+    };
+  });
 
   const bounds = graph.graph();
   const width = target.clientWidth || 960;
@@ -209,7 +253,10 @@ export function mountFlow(
     zoom,
   };
 
-  root = createRoot(target);
+  if (!root) {
+    root = createRoot(target);
+    mountedTarget = target;
+  }
   root.render(
     <FlowCanvas
       nodes={nodes}
@@ -218,6 +265,7 @@ export function mountFlow(
       showMiniMap={!details.some((item) => item.label)}
       details={details}
       onOpen={onOpen}
+      viewportKey={viewportKey}
     />
   );
 }

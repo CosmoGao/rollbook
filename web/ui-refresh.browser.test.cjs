@@ -151,9 +151,9 @@ test('业务页面同数据浅深矩阵及窄屏布局',async()=>{
      const form=page.locator('.asset-form');
      const firstInputHeight=await form.locator('input:visible').first().evaluate(el=>el.getBoundingClientRect().height);
      assert.equal(firstInputHeight,width<768?44:36,`asset form input height at ${width}`);
-     await form.getByRole('textbox',{name:'名称'}).fill('同数据表单示例');
-     await form.getByRole('combobox',{name:'类别 *'}).selectOption('物理机');
-     await form.getByRole('textbox',{name:'操作原因 *'}).fill('验证字段错误');
+     await form.getByRole('textbox',{name:/^名称/}).fill('同数据表单示例');
+     await form.getByRole('combobox',{name:/^类别/}).selectOption('物理机');
+     await form.getByRole('textbox',{name:/^操作原因/}).fill('验证字段错误');
      await form.locator('.form-advanced summary').click();
      await form.locator('#asset-field-resources_json').fill('{invalid');
      await form.getByRole('button',{name:'创建'}).click();
@@ -161,7 +161,7 @@ test('业务页面同数据浅深矩阵及窄屏布局',async()=>{
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
      await shot(page,`v1-business-${width}-${theme}-form-error`);
      await form.locator('.asset-form-fields').evaluate(element=>element.scrollTop=element.scrollHeight);
-     const lastField=await form.getByRole('textbox',{name:'操作原因 *'}).boundingBox();
+     const lastField=await form.getByRole('textbox',{name:/^操作原因/}).boundingBox();
      const actions=await form.locator('.modal-actions').boundingBox();
      assert.ok(lastField&&actions&&lastField.y+lastField.height<=actions.y,`form footer obscures last field at ${width}`);
      const failure=route=>route.fulfill({status:500,json:{message:'测试读取失败'}});

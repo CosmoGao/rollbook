@@ -49,7 +49,17 @@ test('English workbench and creation form use translated copy',async()=>{
   await page.getByRole('button',{name:'New',exact:true}).click();
   await page.getByRole('heading',{name:'New site'}).waitFor();
   await page.locator('.modal').getByText('Name',{exact:true}).waitFor();
+  assert.equal(await page.locator('.asset-form .required-tag').first().innerText(),'Required');
+  assert.equal((await page.locator('.asset-form').innerText()).includes(' *'),false);
+  await page.locator('.asset-form').getByText('Basic information').waitFor();
+  await page.locator('.asset-form').getByText('Location & ownership').waitFor();
+  await page.locator('.asset-form .form-advanced summary').click();
   assert.equal(await page.locator('.modal option[value="在用"]').textContent(),'Active');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  await page.locator('.command-palette').getByText('Quick navigation').waitFor();
+  await page.locator('.command-palette').getByText('Quick actions').waitFor();
+  await page.keyboard.press('Escape');
  }finally{await browser.close()}
 });
 

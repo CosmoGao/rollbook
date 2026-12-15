@@ -75,7 +75,7 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
   const response = await fetch(path, { ...options, credentials: 'same-origin', headers });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 401 && path !== '/api/auth/login') {
+    if (response.status === 401 && path !== '/api/auth/login' && path !== '/api/auth/ldap/login') {
       window.dispatchEvent(new Event('rollbook:unauthorized'));
     }
     const fieldNames: Record<string, string> = {
@@ -125,6 +125,10 @@ export function openObject(id: string, type?: string) {
 }
 
 const assetForm = (type: string) => openAssetForm(type, null, api, t, enumLabel, types, openObject);
+
+export function openNewAsset(type = 'host') {
+  assetForm(type);
+}
 
 export function resolveMenuView(view: string): string {
   if (['pending', 'unverified', 'outdated'].includes(view)) return 'pendingHub';

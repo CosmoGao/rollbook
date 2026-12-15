@@ -33,15 +33,14 @@ test('搜索框在浅深主题与宽窄视口共用一条贴合 border-box 的�
    let requests=0,fail=false;
    await page.route('http://rollbook.test/**',route=>{
     const p=new URL(route.request().url()).pathname;
-    if(p==='/')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'dist','index.html'))});
+    if(p==='/'||p==='/search')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'dist','index.html'))});
     if(p==='/api/auth/session')return route.fulfill({json:{login:'owner'}});
     if(p==='/api/config')return route.fulfill({json:{http_risk:false}});
     if(p==='/api/version')return route.fulfill({json:{version:'test'}});
     if(p==='/api/search'){requests++;return fail?route.fulfill({status:500,json:{error:'test'}}):route.fulfill({json:[]})}
     return route.fulfill({json:[]});
    });
-   await installBundle(page);await page.goto('http://rollbook.test/');
-   await page.keyboard.press('Control+k');
+   await installBundle(page);await page.goto('http://rollbook.test/search');
    const form=page.locator('.search-box'),input=page.getByRole('searchbox',{name:'搜索服务和资产'});
    await input.waitFor();await input.evaluate(el=>el.blur());
    await checkFrame(page,{theme,width,state:'idle',focused:false});
