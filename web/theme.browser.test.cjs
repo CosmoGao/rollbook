@@ -35,7 +35,7 @@ test('主题在登录、导航和退出后显式选择且一次生效',async()=>
     assert.equal(await page.evaluate(()=>localStorage.getItem('rollbook.theme')),choice);
     assert.equal(await login.inputValue(),choice);
     assert.match(await page.locator('.login-theme svg').getAttribute('class'),new RegExp('lucide-'+(choice==='system'?'monitor':choice==='dark'?'moon':'sun')));
-    await page.waitForFunction(expected=>getComputedStyle(document.querySelector('.login-wrap')).backgroundColor===expected,effective==='dark'?'rgb(15, 23, 42)':'rgb(248, 250, 252)');
+    await page.waitForFunction(expected=>getComputedStyle(document.querySelector('.login-wrap')).backgroundColor===expected,effective==='dark'?'rgb(11, 17, 32)':'rgb(248, 250, 252)');
    }
    await page.emulateMedia({colorScheme:system==='dark'?'light':'dark'});
    await page.waitForFunction(value=>document.documentElement.dataset.theme===value,system==='dark'?'light':'dark');

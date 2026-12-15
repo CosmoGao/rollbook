@@ -37,10 +37,11 @@
     justify-content: center;
     min-height: var(--control-h);
     padding: 0 14px;
-    border: var(--border-width) solid var(--color-control-border);
+    border: var(--border-width) solid var(--color-primary-border);
     border-radius: var(--radius-control);
     background: var(--color-primary);
     color: var(--color-primary-fg);
+    box-shadow: var(--shadow-primary-btn);
     font-size: var(--font-size-body);
     line-height: var(--line-height-body);
     font-weight: var(--font-weight-label);
@@ -87,7 +88,8 @@
   .mobile-search button[type='submit'] {
     background: var(--color-primary);
     color: var(--color-primary-fg);
-    border: var(--border-width) solid var(--color-control-border);
+    border: var(--border-width) solid var(--color-primary-border);
+    box-shadow: var(--shadow-primary-btn);
   }
 
   .ui-button-primary:hover,
@@ -167,7 +169,7 @@
   .ui-button-danger {
     background: var(--color-danger);
     color: var(--color-danger-fg);
-    border: var(--border-width) solid var(--color-control-border);
+    border: var(--border-width) solid var(--color-danger-border);
   }
 
   .ui-button-danger:hover {
@@ -202,7 +204,8 @@
   .view-switch button[aria-pressed='true'] {
     background: var(--color-primary);
     color: var(--color-primary-fg);
-    border-color: var(--color-control-border);
+    border-color: var(--color-primary-border);
+    box-shadow: var(--shadow-primary-btn);
   }
 
   .view-switch button[aria-pressed='false'] {
@@ -220,6 +223,7 @@
     background: var(--color-disabled-bg);
     color: var(--color-disabled-fg);
     border-color: var(--color-disabled-border);
+    box-shadow: none;
   }
 
   /* =========================================================
@@ -940,6 +944,7 @@
     border: var(--border-width) solid var(--color-border);
     border-radius: var(--radius-card);
     background: var(--color-surface);
+    box-shadow: var(--shadow-card);
   }
 
   .catalog-table {
@@ -1468,6 +1473,7 @@
       border: var(--border-width) solid var(--color-border);
       border-radius: var(--radius-card);
       background: var(--color-surface);
+      box-shadow: var(--shadow-card);
     }
 
     .catalog-table-cards tbody tr.card:focus-visible {
@@ -1589,6 +1595,24 @@
 
 /* 强制颜色模式非分层覆写，依托级联层保证优先级 */
 @media (forced-colors: active) {
+  .ui-button,
+  button.primary,
+  a.primary,
+  .ghost,
+  .ui-button-primary,
+  .ui-button-danger,
+  .controls button.selected,
+  .view-switch button[aria-pressed='true'] {
+    border: var(--border-width) solid ButtonText;
+    box-shadow: none;
+  }
+
+  header.topbar form.mobile-search button[type='submit'],
+  .search-box button[type='submit'] {
+    border: 0;
+    box-shadow: none;
+  }
+
   :where(input:not([type='checkbox']):not([type='radio']), select, textarea):focus-visible:not(:disabled) {
     border-color: Highlight;
     box-shadow: none;

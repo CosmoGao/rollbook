@@ -1,5 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-<rect width="512" height="512" rx="96" fill="#173d3b"/>
-<rect x="72" y="72" width="368" height="368" rx="70" fill="#cff1dc"/>
-<path fill="#173d3b" d="M170 142h97c72 0 112 36 112 94 0 38-21 67-57 82l69 70h-73l-61-62h-28v62h-59V142zm59 53v79h38c35 0 52-13 52-39 0-27-17-40-52-40h-38z"/>
+  <defs>
+    <clipPath id="rb-tile-clip">
+      <rect width="512" height="512" rx="112" />
+    </clipPath>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#2563EB" />
+  <rect x="0" y="0" width="196" height="512" fill="#1D4ED8" clip-path="url(#rb-tile-clip)" />
+  <rect x="124" y="124" width="56" height="264" rx="18" fill="#DBEAFE" />
+  <rect x="212" y="124" width="176" height="60" rx="18" fill="#FFFFFF" />
+  <rect x="212" y="226" width="176" height="60" rx="18" fill="#FFFFFF" />
+  <rect x="212" y="328" width="88" height="60" rx="18" fill="#FFFFFF" />
+  <circle cx="358" cy="358" r="30" fill="#DBEAFE" />
 </svg>
