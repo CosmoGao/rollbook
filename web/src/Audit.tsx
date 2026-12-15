@@ -4,11 +4,15 @@ import { useTranslation } from 'react-i18next';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { Button } from './components/ui/button';
-import { actionLabel } from './lib/field-labels';
+import { Badge } from './components/ui/badge';
+import { Tabs } from './components/ui/catalog';
+import { actionLabel, actionTone, typeLabel } from './lib/field-labels';
 import { formatDateTime } from './lib/format';
 
 type API = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Change = {
+  id?: string;
+  name?: string;
   fields: {
     action: string;
     object_id: string;
@@ -17,6 +21,7 @@ type Change = {
     actor_key_id?: string;
     actor?: string;
     reason?: string;
+    base_object?: { name?: string };
   };
   created_at: string;
 };
@@ -38,21 +43,24 @@ export function mountAudit(
   target: Element,
   view: 'changes' | 'contexts',
   api: API,
-  open: (id: string, type: string) => void
+  open: (id: string, type: string) => void,
+  onNavigate?: (next: 'changes' | 'contexts') => void
 ) {
   unmountAudit();
   root = createRoot(target);
-  root.render(<Audit view={view} api={api} open={open} />);
+  root.render(<Audit view={view} api={api} open={open} onNavigate={onNavigate} />);
 }
 
 function Audit({
   view,
   api,
   open,
+  onNavigate,
 }: {
   view: 'changes' | 'contexts';
   api: API;
   open: (id: string, type: string) => void;
+  onNavigate?: (next: 'changes' | 'contexts') => void;
 }) {
   const { i18n } = useTranslation();
   const en = i18n.language.startsWith('en');
@@ -122,6 +130,15 @@ function Audit({
             : tx('查看 agent 与用户写入的上下文。', 'View context written by agents and users.')}
         </p>
       </div>
+      <Tabs
+        ariaLabel={tx('变更与上下文视图', 'Changes and context views')}
+        value={view}
+        onChange={(next) => onNavigate?.(next as 'changes' | 'contexts')}
+        items={[
+          { value: 'changes', label: tx('最近变更', 'Recent changes') },
+          { value: 'contexts', label: tx('共享上下文', 'Shared context') },
+        ]}
+      />
       {view === 'changes' ? (
         <form
           className="filter-bar"
@@ -170,14 +187,16 @@ function Audit({
           <Button type="submit">{tx('筛选', 'Filter')}</Button>
         </form>
       ) : (
-        <label className="check-row">
-          <input
-            type="checkbox"
-            checked={archived}
-            onChange={(event) => setArchived(event.target.checked)}
-          />
-          <span>{tx('显示已归档', 'Show archived')}</span>
-        </label>
+        <div className="audit-context-bar">
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={archived}
+              onChange={(event) => setArchived(event.target.checked)}
+            />
+            <span>{tx('显示已归档', 'Show archived')}</span>
+          </label>
+        </div>
       )}
       {loading && <div className="notice">{tx('正在加载…', 'Loading…')}</div>}
       {error && (
@@ -189,54 +208,84 @@ function Audit({
         !error &&
         (view === 'changes' ? (
           changes.length ? (
-            <section className="section">
-              {changes.map((change, index) => (
-                <div className="row" key={change.fields.object_id + index}>
-                  <div className="row-main">
-                    <strong>
-                      {actionLabel(change.fields.action, en)} ·{' '}
-                      <span className="mono">{change.fields.object_id}</span>
-                    </strong>
-                    <small>
-                      {change.fields.actor_key_name || change.fields.actor_key_id || change.fields.actor} ·{' '}
-                      {change.fields.reason || '—'} ·{' '}
-                      <time dateTime={change.created_at} title={change.created_at} className="mono">
-                        {formatDateTime(change.created_at, en)}
-                      </time>
-                    </small>
+            <section className="section audit-list-card">
+              {changes.map((change, index) => {
+                const action = change.fields.action || 'update';
+                const objectName = change.fields.base_object?.name;
+                const actor =
+                  change.fields.actor_key_name || change.fields.actor_key_id || change.fields.actor || '—';
+                return (
+                  <div className="row audit-change-row" key={(change.id || change.fields.object_id) + index}>
+                    <div className="row-main">
+                      <div className="audit-change-title">
+                        <Badge tone={actionTone(action)}>{actionLabel(action, en)}</Badge>
+                        {' · '}
+                        {objectName && <strong className="audit-object-name">{objectName}</strong>}
+                        <span className="mono audit-object-id">{change.fields.object_id}</span>
+                      </div>
+                      <small className="audit-change-meta">
+                        {change.fields.object_type && (
+                          <>
+                            <span>{typeLabel(change.fields.object_type, en)}</span>
+                            <span>·</span>
+                          </>
+                        )}
+                        <span className="mono">{actor}</span>
+                        <span>·</span>
+                        <span>{change.fields.reason || '—'}</span>
+                        <span>·</span>
+                        <time dateTime={change.created_at} title={change.created_at} className="mono">
+                          {formatDateTime(change.created_at, en)}
+                        </time>
+                      </small>
+                    </div>
+                    <Button
+                      variant="link"
+                      size="compact"
+                      className="overview-action-link"
+                      onClick={() => open(change.fields.object_id, change.fields.object_type)}
+                    >
+                      <span>{tx('查看', 'View')}</span>
+                      <span className="action-arrow" aria-hidden="true">
+                        →
+                      </span>
+                    </Button>
                   </div>
-                  <Button
-                    variant="outline"
-                    onClick={() => open(change.fields.object_id, change.fields.object_type)}
-                  >
-                    {tx('查看', 'View')}
-                  </Button>
-                </div>
-              ))}
+                );
+              })}
             </section>
           ) : (
             <div className="empty">{tx('暂无记录', 'No records yet')}</div>
           )
         ) : contexts.length ? (
-          contexts.map((context, index) => (
-            <article className="detail-entry" key={context.fields.key + index}>
-              <strong>
-                <span className="mono">{context.fields.key}</span> · {context.fields.scope} ·{' '}
-                {context.fields.owner}
-              </strong>
-              <small className="muted">
-                <time dateTime={context.created_at} title={context.created_at} className="mono">
-                  {formatDateTime(context.created_at, en)}
-                </time>{' '}
-                · {context.source}
-                {context.fields.project ? ` · ${context.fields.project}` : ''}
-              </small>
-              <div
-                className="markdown"
-                dangerouslySetInnerHTML={{ __html: safeMarkdown(context.fields.body_md || '') }}
-              />
-            </article>
-          ))
+          <div className="audit-context-list">
+            {contexts.map((context, index) => (
+              <article className="detail-entry audit-context-card" key={context.fields.key + index}>
+                <div className="audit-context-head">
+                  <strong className="mono">{context.fields.key}</strong>
+                  {context.fields.scope && <Badge tone="selected">{context.fields.scope}</Badge>}
+                  <span className="muted mono">{context.fields.owner}</span>
+                </div>
+                <small className="muted audit-change-meta">
+                  <time dateTime={context.created_at} title={context.created_at} className="mono">
+                    {formatDateTime(context.created_at, en)}
+                  </time>
+                  <span>·</span>
+                  <span>{context.source}</span>
+                  {context.fields.project && (
+                    <>
+                      <span>·</span>
+                      <span>{context.fields.project}</span>
+                    </>
+                  )}
+                </small>
+                <div
+                  className="markdown"
+                  dangerouslySetInnerHTML={{ __html: safeMarkdown(context.fields.body_md || '') }}
+                />
+              </article>
+            ))}
+          </div>
         ) : (
           <div className="empty">{tx('暂无记录', 'No records yet')}</div>
         ))}

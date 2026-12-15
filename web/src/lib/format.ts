@@ -45,7 +45,7 @@ export async function copyText(
       if (!ok) throw new Error('copy failed');
     }
     if (!options?.silent) {
-      showToast({ message: en ? 'Copied' : '已复制', tone: 'success' });
+      showToast({ message: en ? 'Copied ✓' : '已复制 ✓', tone: 'success' });
     }
     return true;
   } catch {

@@ -386,6 +386,7 @@ export function AuthSettings({ section }: { section: Section }) {
                   <label key={key}>
                     {t(label)}
                     <input
+                      className={['url', 'redirect_url', 'issuer', 'client_id', 'base_dn', 'bind_dn', 'filter'].includes(key) ? 'mono' : undefined}
                       value={draft.config[key] || ''}
                       readOnly={current.source === 'environment' || key === 'redirect_url'}
                       onChange={(event) =>
@@ -710,7 +711,7 @@ export function AuthSettings({ section }: { section: Section }) {
               >
                 {t('上一页')}
               </Button>
-              <span>
+              <span className="tabular-nums">
                 {t('第')} {page}
                 {en ? '' : ` ${t('页')}`}
               </span>

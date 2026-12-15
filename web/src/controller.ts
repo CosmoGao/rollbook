@@ -215,7 +215,7 @@ export async function navigate(view: string, push = true, confirmed = false) {
         break;
       case 'changes':
       case 'contexts':
-        mountAudit(root, view, api, openObject);
+        mountAudit(root, view, api, openObject, (nextView) => void navigate(nextView));
         break;
     }
   } catch (cause) {

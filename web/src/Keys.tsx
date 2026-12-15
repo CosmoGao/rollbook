@@ -3,11 +3,13 @@ import { createRoot, Root } from 'react-dom/client';
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Button } from './components/ui/button';
+import { Badge, StatusBadge } from './components/ui/badge';
+import { CopyButton } from './components/ui/copy-button';
 import { openConfirm } from './components/ui/dialog-service';
 import { useTranslation } from 'react-i18next';
 import { AgentGuide } from './AgentGuide';
 import { queryClient } from './lib/query-client';
-import { copyText, formatDateTime } from './lib/format';
+import { formatDateTime } from './lib/format';
 
 type Key = {
   id: string;
@@ -97,6 +99,8 @@ function Keys({ api }: { api: API }) {
     propose: en ? 'Propose' : '提议',
     write: en ? 'Direct write' : '直接写',
   };
+  const levelTone = (lvl: Key['level']) =>
+    lvl === 'write' ? 'warning' : lvl === 'propose' ? 'info' : 'neutral';
 
   const renderTime = (value?: string) =>
     value ? (
@@ -106,11 +110,6 @@ function Keys({ api }: { api: API }) {
     ) : (
       '—'
     );
-
-  const copy = async (value: string) => {
-    const ok = await copyText(value, { en });
-    if (!ok) setError(en ? 'Copy failed; copy manually' : '复制失败，请手动复制');
-  };
 
   const close = () => {
     setDialog(null);
@@ -219,27 +218,47 @@ function Keys({ api }: { api: API }) {
   };
 
   const row = (key: Key) => (
-    <div className="row" key={key.id}>
-      <div className="row-main">
-        <strong className="mono">{key.name}</strong>
-        <small>
-          {labels[key.level]} · {en ? 'Issued by' : '下发人'} {key.issuer_name || '—'}
+    <div className="row key-row" key={key.id}>
+      <div className="row-main key-row-main">
+        <div className="key-row-head">
+          <strong className="mono">{key.name}</strong>
+          <Badge tone={levelTone(key.level)}>{labels[key.level]}</Badge>
+          {key.revoked_at && <StatusBadge status="已吊销" label={en ? 'Revoked' : '已吊销'} />}
+        </div>
+        <small className="key-meta-line">
+          <span>
+            {en ? 'Issued by' : '下发人'} <span className="mono">{key.issuer_name || '—'}</span>
+          </span>
+          <span>·</span>
+          <span>
+            {en ? 'Note' : '备注'}：{key.note || '—'}
+          </span>
         </small>
-        <small>
-          {en ? 'Note' : '备注'}：{key.note || '—'} · {en ? 'Created' : '创建时间'}：{renderTime(key.created_at)}
+        <small className="key-meta-line">
+          <span>
+            {en ? 'Created' : '创建时间'}：{renderTime(key.created_at)}
+          </span>
+          <span>·</span>
+          <span>
+            {en ? 'Expires' : '到期时间'}：{renderTime(key.expires_at)}
+          </span>
+          <span>·</span>
+          <span>
+            {en ? 'Last used' : '最后使用时间'}：
+            {key.last_used_at ? renderTime(key.last_used_at) : en ? 'Never' : '从未'}
+          </span>
+          {key.revoked_at && (
+            <>
+              <span>·</span>
+              <span>
+                {en ? 'Revoked' : '已吊销'}：{renderTime(key.revoked_at)}
+              </span>
+            </>
+          )}
         </small>
-        <small>
-          {en ? 'Expires' : '到期时间'}：{renderTime(key.expires_at)} · {en ? 'Last used' : '最后使用时间'}：
-          {key.last_used_at ? renderTime(key.last_used_at) : en ? 'Never' : '从未'}
-        </small>
-        {key.revoked_at && (
-          <small>
-            {en ? 'Revoked' : '已吊销'}：{renderTime(key.revoked_at)}
-          </small>
-        )}
       </div>
       {!key.revoked_at && (
-        <div className="controls">
+        <div className="controls key-row-actions">
           <select
             className="key-level-select"
             aria-label={en ? 'Access level' : '权限级别'}
@@ -336,7 +355,7 @@ function Keys({ api }: { api: API }) {
             </Button>
           </p>
         ) : active.length ? (
-          active.map(row)
+          <div className="key-list">{active.map(row)}</div>
         ) : (
           <div className="empty">{en ? 'No records yet' : '暂无记录'}</div>
         )}
@@ -344,9 +363,9 @@ function Keys({ api }: { api: API }) {
       {!!revoked.length && (
         <details className="section">
           <summary>
-            {en ? 'Show revoked keys' : '查看已吊销的 Key'} ({revoked.length})
+            {en ? 'Show revoked keys' : '查看已吊销的 Key'} (<span className="tabular-nums">{revoked.length}</span>)
           </summary>
-          {revoked.map(row)}
+          <div className="key-list">{revoked.map(row)}</div>
         </details>
       )}
       <AgentGuide api={api} en={en} />
@@ -415,10 +434,18 @@ function Keys({ api }: { api: API }) {
               {Object.entries(snippets).map(([title, value]) => (
                 <div className="setup-block" key={title}>
                   <h3>{title}</h3>
-                  <pre className="diff">{value}</pre>
-                  <Button variant="outline" onClick={() => void copy(value)}>
-                    {en ? 'Copy' : '复制'}
-                  </Button>
+                  <div className="code-panel">
+                    <CopyButton
+                      value={value}
+                      en={en}
+                      variant="outline"
+                      className="code-copy-button"
+                      onCopied={(ok) => {
+                        if (!ok) setError(en ? 'Copy failed; copy manually' : '复制失败，请手动复制');
+                      }}
+                    />
+                    <pre className="diff code-pre">{value}</pre>
+                  </div>
                 </div>
               ))}
               {error && <p className="error">{error}</p>}

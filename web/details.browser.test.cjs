@@ -49,15 +49,26 @@ test('四类详情安全显示笔记、凭据与引用；变更筛选和共享�
    assert.equal(await page.evaluate(()=>window.__pwned),undefined);
   }
   await page.locator('#nav [data-view=overview]').click();await page.locator('.section').filter({has:page.getByRole('heading',{name:'最近变更'})}).getByRole('button',{name:'查看全部'}).click();
+  // 变更与上下文 Tab 联动与结构化卡片列表
+  assert.equal(await page.getByRole('tab',{name:'最近变更'}).getAttribute('aria-selected'),'true');
+  assert.equal(await page.locator('#nav button[data-view="changes"]').getAttribute('aria-current'),'page');
   await page.locator('.filter-bar input').first().fill('robot');
   await page.locator('.filter-bar select').selectOption('host');
   await page.locator('.filter-bar input[type=date]').first().fill('2026-11-01');
   await page.locator('.filter-bar button').click();
   await page.getByText('修改 · host:box').waitFor();
+  assert.equal(await page.locator('.audit-list-card .audit-change-row').count(),1);
+  assert.equal(await page.locator('.audit-change-row time.mono').first().getAttribute('title'),'2026-11-12T10:00:00Z');
   assert.equal(query.get('key'),'robot');assert.equal(query.get('object_type'),'host');assert.equal(query.get('since'),new Date('2026-11-01T00:00:00').toISOString());
-  await page.locator('#nav [data-view=overview]').click();await page.locator('.section').filter({has:page.getByRole('heading',{name:'共享上下文'})}).getByRole('button',{name:'查看全部'}).click();
+  // 通过页内 Tab 直接切换至共享上下文，URL 与侧栏同步
+  await page.getByRole('tab',{name:'共享上下文'}).click();
+  assert.equal(new URL(page.url()).pathname,'/contexts');
+  assert.equal(await page.getByRole('tab',{name:'共享上下文'}).getAttribute('aria-selected'),'true');
+  assert.equal(await page.locator('#nav button[data-view="changes"]').getAttribute('aria-current'),'page');
   await page.getByText('交接').waitFor();
   assert.equal(await page.locator('.markdown img').count(),0);
   assert.equal(await page.evaluate(()=>window.__pwned),undefined);
+  await page.getByRole('tab',{name:'最近变更'}).click();
+  assert.equal(new URL(page.url()).pathname,'/changes');
  }finally{await browser.close()}
 });

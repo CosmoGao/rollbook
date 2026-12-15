@@ -147,3 +147,24 @@ export function actionLabel(action: string, en = false): string {
   if (entry) return entry[en ? 1 : 0];
   return action;
 }
+
+export function actionTone(action: string): 'neutral' | 'success' | 'warning' | 'danger' | 'info' {
+  switch (action) {
+    case 'create':
+    case 'approve':
+    case 'restore':
+    case 'verify':
+      return 'success';
+    case 'delete':
+    case 'reject':
+    case 'offline':
+      return 'danger';
+    case 'propose':
+      return 'warning';
+    case 'update':
+    case 'import':
+      return 'info';
+    default:
+      return 'neutral';
+  }
+}
