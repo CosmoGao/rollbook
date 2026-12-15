@@ -225,6 +225,8 @@ test('Phase 1B 核心业务视图专项回归：表头字阶、待处理间距�
         if (p === '/api/hosts/host:pve-01/inventory') return json({ hosts: ['host:vm-apps'], services: [], ips: ['ip:10'] });
         if (p === '/api/hosts/host:pve-01/impact') return json({ root: host1, hosts: [{ object: host2 }], services: [{ object: svc }], endpoints: [] });
         if (p === '/api/hosts/host:pve-01/topology') return json({ nodes: ['host:pve-01', 'host:vm-apps'], details: [{ id: 'host:pve-01', name: host1.name, type: 'host' }, { id: 'host:vm-apps', name: host2.name, type: 'host' }], edges: [{ from: 'host:pve-01', to: 'host:vm-apps', kind: '父主机' }] });
+        if (p === '/api/services/service:immich') return json({ host: host2, endpoints: [], dependencies: [] });
+        if (p === '/api/services/service:immich/impact') return json({ root: svc, hosts: [], services: [], endpoints: [] });
         return json([]);
       });
     }
@@ -270,12 +272,18 @@ test('Phase 1B 核心业务视图专项回归：表头字阶、待处理间距�
       assert.equal(tableTypo.tdLine, 22, JSON.stringify(tableTypo));
       await snap(page, `assets-list-1440-${theme}`);
 
-      // 主机导轨树
+      // 主机导轨树 + 复制 IP 不折叠节点
       await page.getByRole('group', { name: '主机视图' }).getByRole('button', { name: '树' }).click();
       await page.locator('.tree-node').first().waitFor();
+      assert.equal(await page.locator('.tree-node').first().evaluate((el) => el.open), true);
+      await page.locator('.tree-node').first().locator('> summary').hover();
+      const treeCopyBtn = page.locator('.tree-node').first().locator('> summary').getByRole('button', { name: '复制 10.10.0.10' });
+      await treeCopyBtn.click();
+      assert.equal(await page.evaluate(() => window.__copied), '10.10.0.10');
+      assert.equal(await page.locator('.tree-node').first().evaluate((el) => el.open), true);
       await snap(page, `assets-tree-1440-${theme}`);
 
-      // 资产详情页：页头类型+状态徽标、等宽 ID 复制、更多溢出菜单键盘可达
+      // 资产详情页：页头类型+状态徽标、等宽 ID 复制、更多溢出菜单键盘可达且不越界
       await page.locator('.tree-title').first().click();
       await page.locator('.detail-title-row .status-badge').waitFor();
       await page.locator('.detail-id-row button').click();
@@ -285,6 +293,12 @@ test('Phase 1B 核心业务视图专项回归：表头字阶、待处理间距�
       await moreBtn.focus();
       await page.keyboard.press('ArrowDown');
       await page.locator('.detail-more-popover').waitFor({ state: 'visible' });
+      const desktopPopoverBox = await page.locator('.detail-more-popover').evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, overflow: document.documentElement.scrollWidth - innerWidth };
+      });
+      assert.ok(desktopPopoverBox.left >= 8 && desktopPopoverBox.right <= 1440 - 8, JSON.stringify(desktopPopoverBox));
+      assert.ok(desktopPopoverBox.overflow <= 0, JSON.stringify(desktopPopoverBox));
       assert.equal(await page.locator('.detail-more-popover .dropdown-item-danger').innerText(), '删除');
       await snap(page, `detail-1440-${theme}`);
       await page.keyboard.press('Escape');
@@ -297,15 +311,52 @@ test('Phase 1B 核心业务视图专项回归：表头字阶、待处理间距�
       await page.locator('.search-answer').nth(1).waitFor();
       await snap(page, `search-1440-${theme}`);
 
-      // Agent 接入：Client Tab 切换器
+      // Agent 接入：Client Tab 切换器 + Key 元信息行保持 flex 间距（不被 .row-main small 覆盖）
       await page.goto('http://rollbook.test/agent');
       await page.locator('.agent-client-tabs').waitFor();
+      const keyMetaStyles = await page.locator('.key-meta-line').evaluateAll((els) =>
+        els.map((el) => {
+          const s = getComputedStyle(el);
+          return { display: s.display, columnGap: s.columnGap };
+        })
+      );
+      assert.ok(keyMetaStyles.length >= 2, JSON.stringify(keyMetaStyles));
+      for (const s of keyMetaStyles) {
+        assert.equal(s.display, 'flex', `key-meta-line 应为 flex: ${JSON.stringify(s)}`);
+        assert.equal(s.columnGap, '6px', `key-meta-line 间距应为 6px: ${JSON.stringify(s)}`);
+      }
       await snap(page, `agent-1440-${theme}`);
 
-      // 变更与上下文：Tab 联动 + 卡片化变更列表
+      // 变更与上下文：Tab 联动 + 卡片化变更列表 + 元信息行 flex 间距（变更页 + 共享上下文页）
       await page.goto('http://rollbook.test/changes');
       await page.locator('.audit-list-card').waitFor();
+      const changeMetaStyles = await page.locator('.audit-change-meta').evaluateAll((els) =>
+        els.map((el) => {
+          const s = getComputedStyle(el);
+          return { display: s.display, columnGap: s.columnGap };
+        })
+      );
+      assert.ok(changeMetaStyles.length >= 1, JSON.stringify(changeMetaStyles));
+      for (const s of changeMetaStyles) {
+        assert.equal(s.display, 'flex', `changes audit-change-meta 应为 flex: ${JSON.stringify(s)}`);
+        assert.equal(s.columnGap, '6px', `changes audit-change-meta 间距应为 6px: ${JSON.stringify(s)}`);
+      }
       await snap(page, `changes-1440-${theme}`);
+
+      await page.getByRole('tab', { name: '共享上下文' }).click();
+      await page.locator('.audit-context-card .audit-change-meta').first().waitFor();
+      const contextMetaStyles = await page.locator('.audit-context-card .audit-change-meta').evaluateAll((els) =>
+        els.map((el) => {
+          const s = getComputedStyle(el);
+          return { display: s.display, columnGap: s.columnGap };
+        })
+      );
+      assert.ok(contextMetaStyles.length >= 1, JSON.stringify(contextMetaStyles));
+      for (const s of contextMetaStyles) {
+        assert.equal(s.display, 'flex', `contexts audit-change-meta 应为 flex: ${JSON.stringify(s)}`);
+        assert.equal(s.columnGap, '6px', `contexts audit-change-meta 间距应为 6px: ${JSON.stringify(s)}`);
+      }
+      await snap(page, `contexts-1440-${theme}`);
 
       // 待处理「有新版本」：上方服务卡片 .grid 与下方 Webhook .section 垂直间距 >= 16px
       await page.goto('http://rollbook.test/pending?tab=outdated');
@@ -373,6 +424,74 @@ test('Phase 1B 核心业务视图专项回归：表头字阶、待处理间距�
             await snap(page, `${tag}-390-${theme}`);
           }
         }
+
+        // 详情页页头紧凑高度 + 「更多」溢出菜单动态碰撞定位（覆盖主机 4 按钮与非主机服务 2 按钮）
+        const verifyDetail = async (listRoute, clickTarget, shotPrefix) => {
+          await page.goto('http://rollbook.test' + listRoute);
+          await clickTarget();
+          await page.locator('.detail-header-main').waitFor();
+          const headerMetrics = await page.evaluate(() => {
+            const main = document.querySelector('.detail-header-main');
+            const actions = document.querySelector('.detail-actions');
+            const mainRect = main.getBoundingClientRect();
+            const actionsRect = actions.getBoundingClientRect();
+            return {
+              flexBasis: getComputedStyle(main).flexBasis,
+              mainHeight: mainRect.height,
+              verticalGap: actionsRect.top - mainRect.bottom,
+              overflow: document.documentElement.scrollWidth - innerWidth,
+            };
+          });
+          assert.ok(headerMetrics.overflow <= 0, `详情页横向溢出 ${shotPrefix} @ ${viewport.width} (${theme}): ${JSON.stringify(headerMetrics)}`);
+          if (viewport.width <= 767) {
+            assert.equal(headerMetrics.flexBasis, 'auto', `窄屏 .detail-header-main flex-basis 应为 auto: ${JSON.stringify(headerMetrics)}`);
+            assert.ok(headerMetrics.mainHeight < 220, `窄屏 .detail-header-main 高度异常空白: ${JSON.stringify(headerMetrics)}`);
+            assert.ok(headerMetrics.verticalGap <= 24, `窄屏页头与操作栏间距过大: ${JSON.stringify(headerMetrics)}`);
+          }
+          await page.getByRole('button', { name: '更多操作' }).click();
+          await page.locator('.detail-more-popover').waitFor({ state: 'visible' });
+          const popoverMetrics = await page.locator('.detail-more-popover').evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return {
+              left: r.left,
+              right: r.right,
+              width: r.width,
+              viewportWidth: innerWidth,
+              overflow: document.documentElement.scrollWidth - innerWidth,
+            };
+          });
+          assert.ok(
+            popoverMetrics.left >= 8 && popoverMetrics.right <= viewport.width - 8,
+            `更多菜单越界 ${shotPrefix} @ ${viewport.width} (${theme}): ${JSON.stringify(popoverMetrics)}`
+          );
+          assert.ok(
+            popoverMetrics.overflow <= 0,
+            `打开更多菜单后触发横向滚动 ${shotPrefix} @ ${viewport.width} (${theme}): ${JSON.stringify(popoverMetrics)}`
+          );
+          if ((viewport.width === 390 || viewport.width === 320) && (shotPrefix === 'detail-more-host' || theme === 'light')) {
+            await snap(page, `${shotPrefix}-${viewport.width}-${theme}`);
+          }
+          await page.keyboard.press('Escape');
+          await page.locator('.detail-more-popover').waitFor({ state: 'detached' });
+        };
+
+        await verifyDetail(
+          '/assets/hosts',
+          async () => {
+            await page.locator('.tree-title').first().waitFor();
+            await page.locator('.tree-title').first().click();
+          },
+          'detail-more-host'
+        );
+        await verifyDetail(
+          '/assets/services',
+          async () => {
+            await page.locator('.catalog-table tbody tr').first().waitFor();
+            await page.locator('.catalog-table tbody tr').first().click();
+          },
+          'detail-more-service'
+        );
+
         await page.close();
       }
     }

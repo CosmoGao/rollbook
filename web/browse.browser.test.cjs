@@ -63,6 +63,28 @@ test('主机树逐层显示 IP/状态并可折叠；网段显示冲突和空闲�
   assert.equal(await page.locator('.tree-node .status-badge').count(),4);
   assert.match(await page.locator('.tree-node').last().locator('summary').first().textContent(),/192\.0\.2\.4.*在用/);
   assert.match(await page.locator('.tree-node').nth(2).locator('summary').first().textContent(),/192\.0\.2\.4.*停用/);
+  // 主机树复制 IP 按钮：鼠标点击与键盘 Enter/Space 均只复制，不折叠 <details> 且不跳转详情
+  assert.equal(await page.locator('.tree-node').first().evaluate(el=>el.open),true);
+  assert.equal(await page.locator('.tree-node').nth(1).evaluate(el=>el.open),true);
+  await page.locator('.tree-node').first().locator('summary').first().hover();
+  const rootCopyBtn=page.locator('.tree-node').first().locator('> summary').getByRole('button',{name:'复制 192.0.2.2'});
+  await rootCopyBtn.click();
+  assert.equal(await page.evaluate(()=>window.__copied),'192.0.2.2');
+  assert.equal(await rootCopyBtn.getAttribute('data-copied'),'true');
+  assert.equal(await page.locator('.tree-node').first().evaluate(el=>el.open),true);
+  assert.equal(await page.getByRole('heading',{name:'资产维护'}).count(),1);
+  const childCopyBtn=page.locator('.tree-node').nth(1).locator('> summary').getByRole('button',{name:'复制 192.0.2.3'});
+  await childCopyBtn.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(()=>window.__copied),'192.0.2.3');
+  assert.equal(await childCopyBtn.getAttribute('data-copied'),'true');
+  assert.equal(await page.locator('.tree-node').nth(1).evaluate(el=>el.open),true);
+  await rootCopyBtn.focus();
+  await page.keyboard.press('Space');
+  assert.equal(await page.evaluate(()=>window.__copied),'192.0.2.2');
+  assert.equal(await page.locator('.tree-node').first().evaluate(el=>el.open),true);
+  assert.equal(await page.getByRole('heading',{name:'资产维护'}).count(),1);
+  // 点击节点摘要空白处仍正常折叠
   await page.locator('.tree-node').first().locator('summary').first().click();
   assert.equal(await page.locator('.tree-node').first().evaluate(el=>el.open),false);
   await page.locator('#nav button[data-view="assets"]').click();await page.getByRole('tab',{name:'网段'}).click();

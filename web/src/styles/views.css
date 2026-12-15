@@ -969,7 +969,8 @@
     margin-bottom: 4px;
   }
 
-  .key-meta-line {
+  .key-meta-line,
+  .row-main small.key-meta-line {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -1306,7 +1307,9 @@
     color: var(--color-text);
   }
 
-  .audit-change-meta {
+  .audit-change-meta,
+  .row-main small.audit-change-meta,
+  .detail-entry small.audit-change-meta {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -1884,13 +1887,13 @@
       gap: 12px;
     }
 
-    .detail-actions {
+    .detail-header-main {
+      flex: 0 0 auto;
       width: 100%;
     }
 
-    .detail-more-menu .dropdown-popover {
-      left: 0;
-      right: auto;
+    .detail-actions {
+      width: 100%;
     }
 
     .key-row-actions {

@@ -12,6 +12,7 @@ export type CopyButtonProps = {
   iconOnly?: boolean;
   revealOnHover?: boolean;
   stopPropagation?: boolean;
+  preventDefault?: boolean;
   variant?: 'ghost' | 'outline';
   className?: string;
   onCopied?: (ok: boolean) => void;
@@ -29,6 +30,7 @@ export function CopyButton({
   iconOnly = false,
   revealOnHover = false,
   stopPropagation = false,
+  preventDefault = false,
   variant = 'ghost',
   className,
   onCopied,
@@ -47,6 +49,7 @@ export function CopyButton({
   }, []);
 
   const handleClick = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (preventDefault) event.preventDefault();
     if (stopPropagation) event.stopPropagation();
     const ok = await copyText(value, { en: resolvedEn });
     onCopied?.(ok);
@@ -60,8 +63,8 @@ export function CopyButton({
     }
   };
 
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (stopPropagation && (event.key === 'Enter' || event.key === ' ')) {
+  const handleKeyEvent = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if ((stopPropagation || preventDefault) && (event.key === 'Enter' || event.key === ' ')) {
       event.stopPropagation();
     }
   };
@@ -81,7 +84,8 @@ export function CopyButton({
       title={copied ? doneText : ariaLabel ?? idleText}
       data-copied={copied ? 'true' : 'false'}
       onClick={(event) => void handleClick(event)}
-      onKeyDown={handleKeyDown}
+      onKeyDown={handleKeyEvent}
+      onKeyUp={handleKeyEvent}
     >
       {copied ? (
         <Check size={14} aria-hidden="true" />

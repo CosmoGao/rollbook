@@ -96,6 +96,7 @@ export function HostTree({
                   iconOnly
                   revealOnHover
                   stopPropagation
+                  preventDefault
                   ariaLabel={(en ? 'Copy ' : '复制 ') + ipList[0]}
                 />
               </span>
