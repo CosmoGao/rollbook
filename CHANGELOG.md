@@ -4,26 +4,40 @@
 
 ## 未发布
 
+暂无新条目。
+
+## [v0.15.0](https://github.com/CosmoGao/rollbook/releases/tag/v0.15.0)
+
+本节归档 `v0.14.0..main` 的已合并 [#80](https://github.com/CosmoGao/rollbook/pull/80)、[#81](https://github.com/CosmoGao/rollbook/pull/81)、[#82](https://github.com/CosmoGao/rollbook/pull/82)、[#83](https://github.com/CosmoGao/rollbook/pull/83)、[#84](https://github.com/CosmoGao/rollbook/pull/84)、[#85](https://github.com/CosmoGao/rollbook/pull/85)、[#86](https://github.com/CosmoGao/rollbook/pull/86)、[#87](https://github.com/CosmoGao/rollbook/pull/87)；其中 [#80](https://github.com/CosmoGao/rollbook/pull/80) 仅为 `v0.14.0` 正式发布产物证据回写，不是本版功能变更。当前处于待打 tag 状态，`v0.15.0` 正式 tag、Release（上方目标链接待打 tag 发布后生效）、GHCR 镜像 digest 与 CLI 产物尚未创建；本发布文档 PR 经 CI 与独立验收合入 `main` 后再推送 annotated tag 并核验真实产物。CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机；正式发布不等于现网已部署。详见[发布草稿](docs/release-notes-v0.15.0.md)。
+
 ### 新增
 
-- 新增真正的 `⌘K` / `Ctrl+K` 悬浮 Command Palette 命令面板（基于 Radix Dialog 焦点管理）：在已登录工作台任意页通过快捷键或点击桌面/移动端顶栏搜索入口唤起，空输入态提供 12 项快捷导航与高频动作（登记资产、切换浅/深主题），输入关键词后防抖实时检索资产并支持完整键盘 `↑/↓/Enter/Esc` 导航及携带查询词直达 `/search` 完整搜索页。
-- 拓扑页新增右侧检视抽屉（Inspector Drawer）：点击任意站点、主机、实例、服务或入口节点即可滑出检视面板，展示类型与类别徽标、所属站点/上级宿主、可一键复制的等宽 IP 或安全访问 URL、可点选切换的直接子资产列表，以及「打开资产详情」「查看访问链」「查看影响面」「在拓扑中聚焦」操作入口；窄屏 `<768px` 自适应为底部抽屉且支持 `Escape` 退出。
-- 按 `docs/frontend-standard` §14.7 新增 Rollbook 项目级视觉令牌覆盖 `web/src/styles/brand-overrides.css`、对比度实算校验脚本 `scripts/validate-brand-tokens.py` 及[项目视觉覆盖记录](docs/brand-overrides.md)，并替换历史墨绿图标为全新石板蓝几何图形标（`icon.svg`、`icon-192.png`、`icon-512.png`、`BrandMark`）。
+- 新增真正的 `⌘K` / `Ctrl+K` 悬浮 Command Palette 命令面板（基于 Radix Dialog 焦点管理）：在已登录工作台任意页通过快捷键或点击桌面/移动端顶栏搜索入口唤起，空输入态提供 12 项快捷导航与 2 项高频动作（登记资产、切换浅/深主题），输入关键词后防抖 160ms 实时检索资产，支持完整键盘 `↑/↓/Enter/Esc` 导航及携带查询词直达 `/search` 完整搜索页（[#86](https://github.com/CosmoGao/rollbook/pull/86)）。
+- 拓扑页新增右侧检视抽屉（Inspector Drawer）：点击任意站点、主机、实例、服务或入口节点即可滑出检视面板，展示类型与类别徽标、所属站点/上级宿主、可一键复制的等宽 IP 或安全 HTTP/HTTPS 访问 URL、可点选切换的直接子资产列表，以及「打开资产详情」「查看访问链」「查看影响面」「在拓扑中聚焦」操作入口；窄屏 `<768px` 自适应为底部抽屉且支持 `Escape` 退出（[#86](https://github.com/CosmoGao/rollbook/pull/86)）。
+- 按 `docs/frontend-standard` §14.7 新增 Rollbook 项目级视觉令牌覆盖 `web/src/styles/brand-overrides.css`、WCAG 2.x 对比度实算校验脚本 `scripts/validate-brand-tokens.py` 及[项目视觉覆盖记录](docs/brand-overrides.md)，并替换历史墨绿图标为全新石板蓝几何图形标（`web/public/icon.svg`、`icon-192.png`、`icon-512.png`、`BrandMark`）（[#85](https://github.com/CosmoGao/rollbook/pull/85)）。
 
 ### 改进
 
-- 系统设置统一至 `/settings`，七个分组支持深链与无弹窗草稿切换；修正二级导航、表单和备份预览布局。个人设置收紧为账号、邮箱与飞书、安全与会话三个区块。保留 `/settings/personal` 飞书绑定回调。
-- 全面升级顶栏、侧栏与移动端应用壳：侧栏增补「变更与上下文」（页内切换最近变更与共享上下文），桌面顶栏收口为搜索入口、单键主题切换与右上角头像偏好菜单（三态主题与中英语言切换），移动端压缩为 2 行紧凑顶栏并保证 44px 触控目标与零横向溢出。
-- 全站核心业务视图提档：IP、CIDR、端口、版本与时间戳统一等宽 `tabular-nums` 排版与一键复制；总览移除重复搜索框与快捷卡片并改用轻文字链；资产维护新增页签数量、主机树 1px 结构导轨线与 390px 卡片行；详情页将破坏性操作收口至「更多操作」溢出菜单；搜索页去除首卡跨列拉伸并新增动态类型筛选芯片；Agent 接入页将配置瀑布收口为客户端 Tab 切换与内置复制按钮；登录页升级本地/LDAP 分段控制器与第三方登录视觉呈现。
-- 拓扑页去除站点卡片写死高度与每台主机下方的全宽粗框「查看」按钮，改为按内容自适应尺寸与紧凑节点卡片（名称、类别、等宽 IP、子实例/服务计数与轻量展开按钮），并打磨 ReactFlow 浅/深双主题边高亮与控件表现。
-- 资产新建/编辑表单重构为「基本信息」「位置与归属」「进阶设置」三段清晰分组，将技术 `ID` 字段降级至进阶设置（保留自动 slug 生成与手动修改），移除裸黑 `*` 改用语义「必填」标签，保持底栏不遮挡与字段级 JSON 校验。
-- 待处理提案差异列表升级为结构化新旧值视觉对比（旧值柔和红底删除线 `→` 新值柔和绿底高亮，技术字段采用等宽排版），保留冲突字段警示、审批 `rev` 冲突校验与批量操作反馈。
+- 系统设置统一至 `/settings`，七个分组（本地登录、LDAP / LDAPS、通用 OIDC、飞书、账号与绑定、认证审计、备份与恢复）支持 `?section=` 深链与无弹窗草稿保留切换，并修正二级导航、表单和备份预览布局；个人设置（`/settings/personal`）重构为「账号信息」「界面偏好」「邮箱与飞书」「安全与会话」四个区块，保留 `/settings/personal` 飞书绑定回调（[#81](https://github.com/CosmoGao/rollbook/pull/81)、[#83](https://github.com/CosmoGao/rollbook/pull/83)）。
+- 全面升级应用壳与登录页呈现：侧栏增补「变更与上下文」（页内切换最近变更 `/changes` 与共享上下文 `/contexts`），桌面顶栏收口为搜索入口（含 `<kbd>⌘K</kbd>`）、单键主题切换与右上角头像偏好菜单（三态主题、中英语言切换、个人设置、改密与退出），移动端压缩为 2 行紧凑顶栏并保证 44px 触控目标与零横向溢出；登录页升级本地/LDAP 分段控制器、第三方登录分隔线与图标及紧凑顶栏控件（[#83](https://github.com/CosmoGao/rollbook/pull/83)、[#84](https://github.com/CosmoGao/rollbook/pull/84)、[#85](https://github.com/CosmoGao/rollbook/pull/85)）。
+- 全站核心业务视图等宽排版、去重与交互提档：IP、CIDR、端口、版本、对象 ID 与时间戳统一等宽 `tabular-nums` 排版与一键复制；总览移除重复搜索框与快捷卡片并改用轻文字链；资产维护补齐页签数量、1px 主机导轨树与 390px 响应式卡片行；详情页将破坏性操作收口至「更多操作」溢出菜单；搜索页去除首卡跨列拉伸并新增动态类型筛选芯片；Agent 接入页将配置瀑布收口为 5 客户端 Tab 切换与内置复制按钮（[#84](https://github.com/CosmoGao/rollbook/pull/84)）。
+- 拓扑页去除站点卡片写死高度与每台主机下方的全宽粗框「查看」按钮，改为按内容自适应尺寸与紧凑节点卡片（名称、类别、等宽 IP、子实例/服务计数与轻量展开按钮），并打磨 ReactFlow 浅/深双主题边高亮、Controls、MiniMap 与边标签表现（[#86](https://github.com/CosmoGao/rollbook/pull/86)）。
+- 资产新建/编辑表单重构为「基本信息」「位置与归属」「进阶设置」三段清晰分组，将技术 `ID` 字段降级至进阶设置折叠区（保留自动 slug 生成与手动修改），移除裸黑 `*` 改用语义「必填」标签，保持底栏不遮挡与字段级 JSON 校验（[#86](https://github.com/CosmoGao/rollbook/pull/86)）。
+- 待处理提案差异列表升级为结构化新旧值视觉 Diff 对比（旧值柔和红底删除线 `→` 新值柔和绿底高亮，技术字段采用等宽排版），保留冲突字段警示、审批 `rev` 冲突校验与批量操作反馈（[#86](https://github.com/CosmoGao/rollbook/pull/86)）。
 
 ### 修复
 
-- 彻底重构前端样式架构：废除单行压缩的 `web/src/base.css`，拆分分层样式模块并将全站 `!important` 清零，断点收口至 `1199px` / `767px` 两档。
-- 清零全站 UI 工艺与对比度缺陷：修复深色模式链接/面包屑对比度不足（统一走 `--color-link` 实算 ≥ 4.5:1）、Webhook 提醒表单破版、ReactFlow 暗色 Controls/水印/边标签漏白、危险按钮被 `.row button` 覆写及 `.status-badge` 语义色调缺失；全站 14 处原生 `confirm`/`prompt` 弹窗替换为焦点可访问的 Radix Dialog，补齐中文字段与资产类型词典。
-- 以上前端与设计升级无后端接口、权限模型或数据库结构变更。
+- 彻底重构前端样式架构：废除单行压缩的 `web/src/base.css`，拆分 5 个分层样式模块并将全站 `!important` 清零，媒体查询断点收口至 `1199px` / `767px` 两档及标准能力查询；全站 14 处原生 `confirm`/`prompt` 弹窗替换为焦点可访问的 Radix Dialog（[#83](https://github.com/CosmoGao/rollbook/pull/83)）。
+- 清零全站 UI 工艺与对比度缺陷：修复绑定表单「允许登录」复选框被全宽规则拉宽变形（[#82](https://github.com/CosmoGao/rollbook/pull/82)）、深色模式链接/面包屑对比度不足（统一走 `--color-link` 实算 ≥ 4.5:1）、Webhook 提醒表单破版、ReactFlow 暗色 Controls/水印/边标签漏白、危险按钮被 `.row button` 覆写及 `.status-badge` 语义色调缺失（[#83](https://github.com/CosmoGao/rollbook/pull/83)）。
+- 修复搜索页 `.search-box` 聚焦态高度塌陷并在离开 `/search` 时清空顶栏搜索词恢复默认占位文案；补全 `mark_verified`、`record_note`、`put_context`、`host_offline`、`host_restore`、`revoke_key` 等后端审计操作名与待处理提案冲突字段（`fields.*`）的中英文映射，消除裸露原始键（[#87](https://github.com/CosmoGao/rollbook/pull/87)）。
+- [#80](https://github.com/CosmoGao/rollbook/pull/80) 仅回写上一正式版 `v0.14.0` 的产物证据，不是本版功能变更。
+
+### 升级注意事项
+
+- 经源码复核确认，相对 `v0.14.0` 全部改动均位于前端、静态图标、校验脚本与文档，**无新增数据库迁移**（最新迁移仍为 `018_feishu_email.sql`）、**无 Go 后端 API、权限模型或密钥方案变更**；不修改现网登录策略或身份源开关。
+- 升级前仍须停服，保存包含 SQLite 数据库及 `-wal`、`-shm` 的完整 `/data` 文件级快照，另存独立使用的 `/backups` 卷；保留原 `.env`、环境变量、`ROLLBOOK_AUTH_PEPPER` 或 `_FILE` 文件、身份源环境变量或 `_FILE` 文件以及认证配置加密所需密钥材料，并在隔离环境验证快照可恢复。完整 YAML 不含页面身份源凭据，不可替代文件级快照。
+- 回退时先停服，恢复升级前完整 `/data` 与独立 `/backups` 快照及当时的配置与密钥，再启动上一正式镜像 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`。原 pepper 丢失或更换会导致页面凭据无法解密，须先在本机运行 `rollbook auth local-login enable` 保留恢复入口，再重新填写页面凭据。
+- `v0.15.0` 当前处于待打 tag 状态，生产环境严禁使用 `main`、`latest` 或 `sha-*` 镜像；待正式 tag 流水线完成并核验固定镜像 digest 后再规划升级。CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机。
 
 ## [v0.14.0](https://github.com/CosmoGao/rollbook/releases/tag/v0.14.0)
 

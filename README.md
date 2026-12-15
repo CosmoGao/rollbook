@@ -1,23 +1,26 @@
 # Rollbook 清册
 
-## 当前设置入口
+Rollbook 是面向家庭与小企业的自建服务和资产清册。请只在可信内网运行。英文说明见 [README.en.md](README.en.md)，版本变化见 [CHANGELOG.md](CHANGELOG.md)，发版检查见 [docs/releasing.md](docs/releasing.md)。
 
-主侧栏「设置」直达统一系统设置页 `/settings`。左侧分组可切换本地登录、LDAP / LDAPS、OIDC、飞书、账号与绑定、认证审计、备份与恢复；`/settings?section=ldap|oidc|feishu|accounts|audit|backup` 可直接打开对应分组。组间切换保留草稿并标出「未保存」，离开设置或刷新时会确认。右上角头像进入 `/settings/personal` 管理邮箱、飞书绑定、密码与会话。
+## v0.15.0 统一设置页与全站 UI 升级（待发布）
+
+主侧栏「设置」直达统一系统设置页 `/settings`，左侧分组覆盖本地登录、LDAP / LDAPS、通用 OIDC、飞书、账号与绑定、认证审计、备份与恢复，`/settings?section=ldap|oidc|feishu|accounts|audit|backup` 可直接打开对应分组；组间切换无弹窗保留草稿并标出「未保存」，离开设置或刷新时会确认。右上角头像进入「个人设置」（`/settings/personal`），收整为账号信息、界面偏好（语言与三态主题）、邮箱与飞书、安全与会话四个区块，保留 `/settings/personal` 飞书绑定回调，并修复绑定表单复选框尺寸。
+
+全站 UI 完成分层样式重构（零 `!important`、Radix Dialog 替换全部原生 `confirm`/`prompt`）与项目级视觉升级：按 `docs/frontend-standard` §14.7 维护 `web/src/styles/brand-overrides.css` 与[项目视觉覆盖记录](docs/brand-overrides.md)，启用新石板蓝几何图形标（`icon.svg`、`icon-192.png`、`icon-512.png`、`BrandMark`）及升级后的登录页；工作台新增 `⌘K` / `Ctrl+K` 悬浮 Command Palette 命令面板、拓扑右侧检视抽屉（窄屏自适应为底部抽屉）与自适应紧凑节点卡片、资产表单三段分组与语义「必填」标签、待处理提案新旧值视觉 Diff 对比，并补全审计操作名与冲突字段中英文映射及搜索框聚焦态几何修复。
+
+经源码复核，相对 `v0.14.0` **无新增数据库迁移、无 Go 后端 API、权限或密钥方案变更**。当前 `v0.15.0` 处于待打 tag 状态，正式 tag、Release、镜像 digest 与 CLI 产物尚未创建（详见[发布草稿](docs/release-notes-v0.15.0.md)）；**CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机**，也不改变现网登录策略。后续升级前仍须停服保存包含 SQLite、`-wal`、`-shm` 的完整 `/data` 与独立 `/backups` 文件级快照、原 `.env`、`ROLLBOOK_AUTH_PEPPER`（或 `_FILE`）及身份源密钥材料并在隔离环境校验恢复（完整 YAML 不可替代快照，也不含页面凭据）；回退目标为上一正式镜像 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`。详见[升级和回退](#升级和回退)。
 
 ## v0.14.0 飞书邮箱与授权绑定
 
-`v0.14.0` 在「个人设置」（`/settings/personal`）新增邮箱与飞书绑定入口、「设置 → 认证设置 → 账号与绑定」（`/settings/auth?section=accounts`）邮箱编辑，以及按飞书邮箱自动绑定登录。邮箱可空；非空时去首尾空格并按 ASCII 大小写折叠，全局唯一。飞书登录优先沿用已允许的稳定主体绑定；若返回的邮箱唯一对应另一用户则拒绝。尚无主体绑定时，仅当飞书返回邮箱且唯一匹配启用的现有清册用户，才原子绑定并登录；缺失或不匹配时，请先本地登录并在个人设置绑定。禁用绑定、停用用户不能绕过，不按姓名匹配，不自动开户。本地登录保留。飞书应用须启用 `auth:user.id:read` 与 `contact:user.email:readonly` 并发布对应权限；授权请求包含两者。邮箱权限未开通或上游未返回 `data.email` 时，不进行邮箱匹配；无唯一匹配不发 session，可先本地登录后绑定，权限缺失不阻塞正式发版。绑定入口沿用同一应用和回调，公开 HTTPS 地址须精确包含非标准端口，例如 `:5443`。详见[外部身份登录](docs/external-auth.md)。
+`v0.14.0` 在「个人设置」（`/settings/personal`）新增邮箱与飞书绑定入口、「设置 → 账号与绑定」（当前统一位于 `/settings?section=accounts`）邮箱编辑，以及按飞书邮箱自动绑定登录。邮箱可空；非空时去首尾空格并按 ASCII 大小写折叠，全局唯一。飞书登录优先沿用已允许的稳定主体绑定；若返回的邮箱唯一对应另一用户则拒绝。尚无主体绑定时，仅当飞书返回邮箱且唯一匹配启用的现有清册用户，才原子绑定并登录；缺失或不匹配时，请先本地登录并在个人设置绑定。禁用绑定、停用用户不能绕过，不按姓名匹配，不自动开户。本地登录保留。飞书应用须启用 `auth:user.id:read` 与 `contact:user.email:readonly` 并发布对应权限；授权请求包含两者。邮箱权限未开通或上游未返回 `data.email` 时，不进行邮箱匹配；无唯一匹配不发 session，可先本地登录后绑定，权限缺失不阻塞正式发版。绑定入口沿用同一应用和回调，公开 HTTPS 地址须精确包含非标准端口，例如 `:5443`。详见[外部身份登录](docs/external-auth.md)。
 
-此变更含 `018_feishu_email.sql` 前向迁移：新增 `users.email` 及非空唯一索引、`auth_pending.purpose`、`user_id`、`session_hash`；认证后端与绑定流程有变更，未新增 pepper 或密钥方案。[v0.14.0 正式 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.14.0)、镜像与 CLI 已核验；正式镜像针为 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`。发版本身不部署，也不改变现网登录策略。升级前先停服，保存完整 `/data` 文件级快照（SQLite、`-wal`、`-shm`）及独立 `/backups` 快照，保留当时的环境配置、pepper 或其 `_FILE`、身份源与认证加密材料，并在隔离环境验证恢复。完整 YAML 不能代替快照，也不含页面凭据。回退时先停服，恢复升级前完整快照及当时密钥配置，再启动上一正式镜像；不能只换旧镜像读取迁移后的数据库。
-
-
-Rollbook 是面向家庭与小企业的自建服务和资产清册。请只在可信内网运行。英文说明见 [README.en.md](README.en.md)，版本变化见 [CHANGELOG.md](CHANGELOG.md)，发版检查见 [docs/releasing.md](docs/releasing.md)。
+此变更含 `018_feishu_email.sql` 前向迁移：新增 `users.email` 及非空唯一索引、`auth_pending.purpose`、`user_id`、`session_hash`；认证后端与绑定流程有变更，未新增 pepper 或密钥方案。[v0.14.0 正式 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.14.0)、镜像与 CLI 已核验，详情见[本版说明](docs/release-notes-v0.14.0.md)；正式镜像针为 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`。发版本身不部署，也不改变现网登录策略。升级前先停服，保存完整 `/data` 文件级快照（SQLite、`-wal`、`-shm`）及独立 `/backups` 快照，保留当时的环境配置、pepper 或其 `_FILE`、身份源与认证加密材料，并在隔离环境验证恢复。完整 YAML 不能代替快照，也不含页面凭据。回退时先停服，恢复升级前完整快照及当时密钥配置，再启动上一正式镜像；不能只换旧镜像读取迁移后的数据库。
 
 ## v0.13.0 飞书设置校验与公开回调修复
 
 本版已正式发布：[v0.13.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.13.0)。tag 解引用提交为 `8b478b4c8ab4199baf68ffc33411e3cdac23c92f`；正式镜像 `ghcr.io/cosmogao/rollbook:v0.13.0` 及六平台 CLI、`install.sh` 已核验，详情见[本版说明](docs/release-notes-v0.13.0.md)。此处发版后文档补正只进入后续 `main`，不在不可变 tag 内。正式发布不会自动部署现有实例；升级仍须按下文备份和验证恢复。
 
-系统「设置 → 认证设置 → 飞书」（`/settings/auth?section=feishu`）显示的非 443 HTTPS 公开回调现在可以保存。飞书 App ID 缺失、凭据动作无效或缺少新凭据、回调地址与公开入口不符时，服务端返回中英文字段级 `422 validation`（`client_id`、`secret_action`、`redirect_url`）。公开 origin 取自直连 Host/TLS，或仅采信可信直接代理的单值转发头；伪造、冲突、多值转发头会被拒绝。未启用飞书时登录页不显示入口。代理配置和错误处理见[公开地址与校验](docs/public-auth-origin.md)、[外部身份登录说明](docs/external-auth.md)。LDAP/OIDC 的 HTTPS、固定回调、显式绑定与安全失败约束保持不变。
+系统「设置 → 飞书」（当前统一位于 `/settings?section=feishu`）显示的非 443 HTTPS 公开回调现在可以保存。飞书 App ID 缺失、凭据动作无效或缺少新凭据、回调地址与公开入口不符时，服务端返回中英文字段级 `422 validation`（`client_id`、`secret_action`、`redirect_url`）。公开 origin 取自直连 Host/TLS，或仅采信可信直接代理的单值转发头；伪造、冲突、多值转发头会被拒绝。未启用飞书时登录页不显示入口。代理配置和错误处理见[公开地址与校验](docs/public-auth-origin.md)、[外部身份登录说明](docs/external-auth.md)。LDAP/OIDC 的 HTTPS、固定回调、显式绑定与安全失败约束保持不变。
 
 搜索快捷键、主题、认证凭据只写不读、防锁死恢复路径、现有 Key 权限和已登录网页用户权限保持不变。真实 LDAP、OIDC、飞书 IdP 尚未联调；没有新增全站 RBAC 或群组映射。本地登录开关和生产身份源配置保持不变，不要为本次升级启用外部身份源。
 
@@ -37,7 +40,7 @@ Rollbook 是面向家庭与小企业的自建服务和资产清册。请只在�
 
 HEADER 桌面 `form.top-search`、窄屏 `form.mobile-search` 和 `header.topbar label.theme-control` 由组合控件绘制单层边框与贴合边界的焦点反馈，内部输入、按钮和 select 不再出现完整重复边框或偏移焦点环；Ctrl/⌘+K、搜索提交和主题选择与浏览器持久化保持原有行为。准确控件与截图见 [HEADER 控件验证记录](docs/HEADER-CONTROLS-VERIFICATION.md)。
 
-系统「设置 → 认证设置」（`/settings/auth`，默认本地登录）现分为本地登录、LDAP、OIDC、飞书、账号与绑定、认证审计六组；`/settings/auth?section=ldap|oidc|feishu|accounts|audit` 可直达对应分组并支持刷新与历史导航。「备份与恢复」（`/settings/backup`）和「个人设置」（`/settings/personal`）保持独立。切换分组或离开页面有未保存草稿保护，按身份源独立保存反馈。页面凭据只写不读；任一同源环境变量或 `_FILE` 存在时，启动环境接管整个身份源并使页面配置只读，移除后须重启才能切源。连通测试不等于真实外部身份试登录；关闭本地登录前须按[外部身份登录说明](docs/external-auth.md)核对真实试登录与本机恢复通道。真实 LDAP、OIDC、飞书 IdP 尚未联调；所有已登录网页用户仍有完整管理权，没有新增全站 RBAC 或群组映射。
+系统认证设置（本地登录、LDAP、OIDC、飞书、账号与绑定、认证审计六组）支持分组深链、刷新与历史导航，现已与「备份与恢复」统一收拢于系统「设置」（`/settings`，可用 `?section=ldap|oidc|feishu|accounts|audit|backup` 直达）；「个人设置」（`/settings/personal`）保持独立。切换分组或离开页面有未保存草稿保护，按身份源独立保存反馈。页面凭据只写不读；任一同源环境变量或 `_FILE` 存在时，启动环境接管整个身份源并使页面配置只读，移除后须重启才能切源。连通测试不等于真实外部身份试登录；关闭本地登录前须按[外部身份登录说明](docs/external-auth.md)核对真实试登录与本机恢复通道。真实 LDAP、OIDC、飞书 IdP 尚未联调；所有已登录网页用户仍有完整管理权，没有新增全站 RBAC 或群组映射。
 
 相对 `v0.10.0` 无新增数据库迁移、无密钥方案变更。升级前须停服，保存完整 `/data` 文件级快照（SQLite 数据库、`-wal`、`-shm`），独立使用 `/backups` 时也保存该卷；保留原环境变量、`ROLLBOOK_AUTH_PEPPER` 或其 `_FILE` 文件、身份源环境变量或 `_FILE` 文件及认证配置加密所需密钥材料，并在隔离环境验证恢复。完整 YAML 不能代替快照，也不含页面身份源凭据。回退时先停服，恢复升级前完整快照、配置和密钥，再启动 `v0.10.0` 正式镜像；不能只换旧镜像读取升级后的数据。页面密文只能用原 pepper 解密；丢失或更换时须先在本机运行 `rollbook auth local-login enable` 保留恢复入口，再重新填写页面凭据。
 
@@ -45,7 +48,7 @@ HEADER 桌面 `form.top-search`、窄屏 `form.mobile-search` 和 `header.topbar
 
 本版已正式发布：[v0.10.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.10.0)。发布镜像与 CLI 不会自动更新现有实例。
 
-系统「设置 → 认证设置」（`/settings/auth`）可配置并启停 LDAP/LDAPS、通用 OIDC、飞书身份源，管理用户、显式身份绑定、允许登录、本地入口与只读认证审计；「个人设置」（`/settings/personal`）处理当前账号，「备份与恢复」（`/settings/backup`）处理 YAML。所有已登录网页用户均有完整管理权，没有全站 RBAC 或群组映射；Bearer API Key 不能调用这些管理接口。页面凭据只写不读，以现有 pepper 派生密钥在服务端加密保存；完整与定时 YAML 不含页面凭据，也不能恢复它们。任一同源环境变量或 `_FILE` 存在时，启动环境接管整个身份源，页面只读并提示来源，已保存配置被遮蔽；移除后须重启才能切源。无环境接管时，页面保存与启停热生效。配置步骤和回调登记见[外部身份登录说明](docs/external-auth.md)。
+系统「设置」（当前统一位于 `/settings`，涵盖认证分组与 `?section=backup` 备份恢复）可配置并启停 LDAP/LDAPS、通用 OIDC、飞书身份源，管理用户、显式身份绑定、允许登录、本地入口与只读认证审计；「个人设置」（`/settings/personal`）处理当前账号。所有已登录网页用户均有完整管理权，没有全站 RBAC 或群组映射；Bearer API Key 不能调用这些管理接口。页面凭据只写不读，以现有 pepper 派生密钥在服务端加密保存；完整与定时 YAML 不含页面凭据，也不能恢复它们。任一同源环境变量或 `_FILE` 存在时，启动环境接管整个身份源，页面只读并提示来源，已保存配置被遮蔽；移除后须重启才能切源。无环境接管时，页面保存与启停热生效。配置步骤和回调登记见[外部身份登录说明](docs/external-auth.md)。
 
 从 `v0.9.0` 升级会执行 `017_auth_providers.sql`。升级前停服务，保存完整 `/data` 文件级快照（包括 SQLite 数据库、`-wal`、`-shm`）及独立使用的 `/backups`，保留当时的 `ROLLBOOK_AUTH_PEPPER` 或 `_FILE` 文件、身份源环境变量或 `_FILE` 文件和必要密钥材料。完整 YAML 不能代替快照；全量 YAML 导入会清除目标库页面身份源配置，且拒绝本地入口已关闭的文件。密文只能用原 pepper 解密；丢失或更换后须先用本机 `rollbook auth local-login enable` 保留恢复路径，再重新填写页面凭据。回退须恢复升级前完整快照和配置，然后启动 `v0.9.0` 正式镜像；旧镜像不能直接读迁移后数据库。真实 LDAP、OIDC、飞书 IdP 联调尚未进行。
 
@@ -110,13 +113,13 @@ CLI 使用与服务端相同的 REST API。首次运行 `rollbook login`，依�
 
 「资产」按类型带数量标签浏览站点、设备与主机、网段、服务等；主机支持列表与结构导轨树切换（窄屏自动转为卡片行），站点视图展示卡片层级（点击正文打开详情，独立按钮展开下级）。新建/编辑资产表单分为「基本信息」「位置与归属」「进阶设置」三段分组，技术 `ID` 降级至进阶设置并支持自动生成与手动修改。资产详情展示部署与依赖、访问入口、版本、笔记与变更记录，危险操作收进「更多操作」溢出菜单；主机停用前先预览影响，选项仅作用于当前主机的直接对象。
 
-「拓扑」提供资产分层、访问链与影响面三视图，支持站点筛选与聚焦对象。站点卡片按内容自适应尺寸（仅超大站点溢出时显示细滚动条且不误触画布缩放），主机与实例以紧凑节点卡片呈现；点击任意站点、主机、实例、服务或入口节点即可在画布右侧滑出检视抽屉（Inspector Drawer），查看类型与类别徽标、所属站点/宿主、可一键复制的等宽 IP、安全访问 URL 与直接子资产，并直达资产详情、访问链、影响面或拓扑聚焦。
+「拓扑」提供资产分层、访问链与影响面三视图，支持站点筛选与聚焦对象。站点卡片按内容自适应尺寸（仅超大站点溢出时显示细滚动条且不误触画布缩放），主机与实例以紧凑节点卡片呈现；点击任意站点、主机、实例、服务或入口节点即可在画布右侧滑出检视抽屉（Inspector Drawer，窄屏 `<768px` 自适应为底部抽屉），查看类型与类别徽标、所属站点/宿主、可一键复制的等宽 IP、安全访问 URL 与直接子资产，并直达资产详情、访问链、影响面或拓扑聚焦。
 
-「待处理」集中待确认提议、待核实资产与有新版本；提案差异以旧值删除线与新值高亮并排呈现，保留冲突字段警示与 `rev` 校验，批量驳回须经对话框确认。「变更与上下文」在页内切换最近变更审计与共享上下文。「Agent 接入」集中管理 Key、按客户端 Tab 切换的 MCP/CLI 配置片段（内置一键复制）、Skill 下载与 CLI 链接。「个人设置」管理账号信息、偏好、邮箱、飞书绑定与会话；「设置」统一管理系统认证与备份恢复。
+「待处理」集中待确认提议、待核实资产与有新版本；提案差异以旧值删除线与新值高亮并排呈现，冲突字段按统一中英文词典映射并保留 `rev` 校验，批量驳回须经对话框确认。「变更与上下文」在页内切换最近变更审计（`/changes`）与共享上下文（`/contexts`），完整本地化审计操作名与语义徽标。「Agent 接入」集中管理 Key、按 5 类客户端 Tab 切换的 MCP/CLI 配置片段（内置一键复制）、Skill 下载与 CLI 链接。「个人设置」（`/settings/personal`）管理账号信息、界面偏好、邮箱、飞书绑定、密码与会话；「设置」（`/settings`）统一管理系统认证与备份恢复。
 
 ## 安装与版本
 
-正式 tag `vX.Y.Z` 会在同一构建流程发布 GHCR 镜像、Linux/macOS/Windows 的 amd64/arm64 压缩包、`SHA256SUMS`、`install.sh` 和自动生成的 Release notes。Linux/macOS 可以下载 Release 中的 `install.sh` 后运行，默认安装到 `~/.local/bin`；可通过 `ROLLBOOK_VERSION=v0.13.0` 固定已核验版本，`ROLLBOOK_INSTALL_DIR` 调整安装目录。Windows 请从 Release 下载对应压缩包并核对 SHA256。安装程序只替换本机 CLI 二进制，不更改数据库。`rollbook version`、网页登录页与登录后的页脚、`GET /api/version` 与 MCP `initialize.serverInfo` 使用同一构建版本；网页中 tag 显示版本号，main 显示版本号和短提交号。
+正式 tag `vX.Y.Z` 会在同一构建流程发布 GHCR 镜像、Linux/macOS/Windows 的 amd64/arm64 压缩包、`SHA256SUMS`、`install.sh` 和自动生成的 Release notes。Linux/macOS 可以下载 Release 中的 `install.sh` 后运行，默认安装到 `~/.local/bin`；可通过 `ROLLBOOK_VERSION=v0.14.0` 固定已核验版本，`ROLLBOOK_INSTALL_DIR` 调整安装目录。Windows 请从 Release 下载对应压缩包并核对 SHA256。安装程序只替换本机 CLI 二进制，不更改数据库。`rollbook version`、网页登录页与登录后的页脚、`GET /api/version` 与 MCP `initialize.serverInfo` 使用同一构建版本；网页中 tag 显示版本号，main 显示版本号和短提交号。
 
 YAML 备份当前使用 `schema_version: 1`。导入仅接受程序支持的 schema 版本；新版若提高 schema 版本，会先提供升级路径，不承诺新版 YAML 能由旧程序导入。数据库在启动时执行向前迁移；不承诺降级读取已迁移数据库，升级前须保留完整文件级快照。完整回退流程见下文“升级和回退”。
 
@@ -181,7 +184,7 @@ rollbook search 示例
 
 ## Docker Compose 部署
 
-宿主机需要 Docker Engine 和 Compose 插件。默认镜像是 `ghcr.io/cosmogao/rollbook:${ROLLBOOK_VERSION}`；试运行可用 `latest`，正式部署请在 `.env` 固定已验证的 `vX.Y.Z`（当前可固定已核验的 `v0.13.0`）。在仓库目录运行：
+宿主机需要 Docker Engine 和 Compose 插件。默认镜像是 `ghcr.io/cosmogao/rollbook:${ROLLBOOK_VERSION}`；试运行可用 `latest`，正式部署请在 `.env` 固定已验证的 `vX.Y.Z`（当前最新已核验正式版为 `v0.14.0`，`v0.15.0` 待正式打 tag 与产物核验后固定）。在仓库目录运行：
 
 ```sh
 cp .env.example .env
@@ -230,6 +233,8 @@ sudo chown -R 10001:10001 /srv/rollbook/data /srv/rollbook/backups
 
 ### 升级和回退
 
+从 `v0.14.0` 升级到待发布的 `v0.15.0` 前，先等待正式 annotated tag `v0.15.0`、GitHub Release 与核验通过的多架构镜像 digest，不使用 `main`、`latest` 或 `sha-*` 作为正式版；**CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机**。经源码复核，本版相对 `v0.14.0` **无新增数据库迁移、无 Go 后端 API/权限/密钥方案变更**，但升级前仍须停服并按下方命令保存完整 `/data`（含 SQLite 主库、`-wal`、`-shm`）及独立 `/backups` 文件级快照，同时保留原 `.env`、`ROLLBOOK_AUTH_PEPPER`（或其 `_FILE` 文件）与身份源密钥材料，并在隔离环境验证快照可恢复（完整 YAML 不含页面凭据，不可替代文件级快照）。回退时先停服，恢复升级前完整 `/data` 与 `/backups` 快照及当时的配置与密钥，再启动上一正式镜像 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`；若原 pepper 丢失或更换，先在本机运行 `rollbook auth local-login enable` 保留恢复入口，再重新填写页面凭据。以下 `v0.14.0` 及更早版本升级段为历史记录。
+
 从 `v0.13.0` 升级到已发布的 `v0.14.0` 前，使用已核验的正式镜像 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`，不使用 `main`、`latest` 或 `sha-*` 作为正式版。停服后按下方命令保存完整 `/data`（含 SQLite、`-wal`、`-shm`）及独立 `/backups` 文件级快照，保留原配置、pepper 与身份源密钥，并在隔离环境验证恢复。`018_feishu_email.sql` 是前向迁移；回退先恢复升级前快照与当时配置密钥，再用 `ghcr.io/cosmogao/rollbook:v0.13.0@sha256:9946132f927915687972e257b27bca8e74505d526427e0aa5cc3003f5be18e5c`，不可让旧镜像读取新库。完整 YAML 不含页面凭据，也不能代替快照。以下 `v0.13.0` 升级段是上一版历史步骤。
 
 从 `v0.12.0` 升级到已发布的 [v0.13.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.13.0) 前，须按上方 `v0.13.0` 章节保存完整 `/data`、独立 `/backups`、原配置与密钥材料，并在隔离环境验证恢复。下方命令演示停服与文件级快照；确认快照可恢复后，将 `.env` 的 `ROLLBOOK_VERSION` 设为 `v0.13.0`，运行 `docker compose pull && docker compose up -d`，检查 `docker compose ps`、`/healthz` 和网页登录。回退须先停服，恢复升级前完整快照与原配置密钥，再启动 `v0.12.0` 正式镜像，不能让旧镜像读取升级后的数据。下方 `ROLLBOOK_VERSION=v0.12.0` 是上一版历史升级步骤。
@@ -249,16 +254,16 @@ docker compose cp rollbook:/backups/. ./snapshot-backups/
 
 ## 备份与恢复
 
-服务启动时及每 24 小时在 `ROLLBOOK_BACKUP_DIR` 指定目录原子写入带唯一时间戳的日备份（0600）；未设置时使用数据库目录。首次启动及每 7 天另写周备份。默认保留最近 7 份日备份、4 份周备份，仅轮转 `rollbook-daily-*` 和 `rollbook-weekly-*` 受管文件。`ROLLBOOK_BACKUP_INTERVAL` 与 `ROLLBOOK_BACKUP_WEEKLY_INTERVAL` 使用 Go duration 格式，例如 `1h`、`168h`；`ROLLBOOK_BACKUP_DAILY_KEEP` 与 `ROLLBOOK_BACKUP_WEEKLY_KEEP` 是正整数。周期或保留数无效时使用默认值。网页的「备份与恢复」可列出受管文件的时间和大小、下载或选择一份提交恢复，也可上传 YAML。恢复预览列出每类对象的新增、修改、删除及将丢失的变更；审批时若数据已变化会返回冲突，需重新提交。恢复前必须成功保存当前库快照；批准后会清除所有会话，需重新登录。完整备份含密码与 key 的哈希，请按敏感文件管理。
+服务启动时及每 24 小时在 `ROLLBOOK_BACKUP_DIR` 指定目录原子写入带唯一时间戳的日备份（0600）；未设置时使用数据库目录。首次启动及每 7 天另写周备份。默认保留最近 7 份日备份、4 份周备份，仅轮转 `rollbook-daily-*` 和 `rollbook-weekly-*` 受管文件。`ROLLBOOK_BACKUP_INTERVAL` 与 `ROLLBOOK_BACKUP_WEEKLY_INTERVAL` 使用 Go duration 格式，例如 `1h`、`168h`；`ROLLBOOK_BACKUP_DAILY_KEEP` 与 `ROLLBOOK_BACKUP_WEEKLY_KEEP` 是正整数。周期或保留数无效时使用默认值。网页的「设置 → 备份与恢复」（`/settings?section=backup`）可列出受管文件的时间和大小、下载或选择一份提交恢复，也可上传 YAML。恢复预览列出每类对象的新增、修改、删除及将丢失的变更；审批时若数据已变化会返回冲突，需重新提交。恢复前必须成功保存当前库快照；批准后会清除所有会话，需重新登录。完整备份含密码与 key 的哈希，请按敏感文件管理。
 
 CLI 使用 `ROLLBOOK_KEY`：`rollbook export > catalog.yaml` 下载清册；`rollbook import catalog.yaml` 校验并提交待确认导入，网页用户批准后才会恢复。只读 key 可以导出，提议/直接写 key 可以提交导入，任何 key 都无法下载完整备份或批准恢复。未知 `schema_version` 和校验不通过的文件会被拒绝，旧数据库保持不变。
 
-CSV 合并导入支持 `host`、`network`、`ip`、`service` 四类对象。网页「备份与恢复」可下载各类模板并提交 CSV；CLI 用 `rollbook template csv host > hosts.csv` 下载模板，用 `rollbook import csv host hosts.csv` 提交，其他类型替换 `host` 即可。CLI 使用所选 profile 的服务地址与 Key。文件提交后进入与 YAML 合并导入相同的预览和审批队列；即使使用提议级 Key，也须由网页用户批准后才能写入。导入文件上限 16 MiB；待处理数量与 7 天过期规则同 YAML。
+CSV 合并导入支持 `host`、`network`、`ip`、`service` 四类对象。网页「设置 → 备份与恢复」（`/settings?section=backup`）可下载各类模板并提交 CSV；CLI 用 `rollbook template csv host > hosts.csv` 下载模板，用 `rollbook import csv host hosts.csv` 提交，其他类型替换 `host` 即可。CLI 使用所选 profile 的服务地址与 Key。文件提交后进入与 YAML 合并导入相同的预览和审批队列；即使使用提议级 Key，也须由网页用户批准后才能写入。导入文件上限 16 MiB；待处理数量与 7 天过期规则同 YAML。
 
 CSV 使用 UTF-8 编码（可带 BOM），首行是模板列名，列名区分大小写；未知、重复、缺少必填列会返回行列错误。每行 `id` 必须带类型前缀（如 `host:`），文件内重复 ID 会被拒绝。新增对象不填 `rev`；更新现有对象必须填写当前正整数 `rev`，不一致会在预览中标为冲突。空单元格表示不提供该字段，不会把现有值清空；必填列不能留空。JSON 列填写合法 JSON；URL 列只接受绝对 HTTP/HTTPS 地址。关联列填对象 ID，可引用库中已有对象或同批文件中的对象；不存在的引用会显示定位错误。CSV 会映射到原合并模型，原 YAML 导入格式与行为不变。
 
-网页业务页使用固定版前端与 VI 规范 v1.0.0 的同名浅深语义颜色、统一控件轮廓与列表/详情/表单/总览布局；资产表单的 JSON 输入错误会在字段旁说明，修正时保留已填内容。各路由与验收截图见 [前端实施记录](docs/frontend-implementation.md)。
-
 ## 前端开发
 
-网页源码位于 `web/src/`，使用 React、TypeScript 和 Vite。首次开发运行 `npm ci --prefix web`，修改后运行 `npm run typecheck --prefix web` 与 `npm run build --prefix web`。构建产物 `web/dist/` 随仓库提交，并由 Go 内嵌，因此直接执行 `go build ./cmd/rollbook` 无需 Node。提交前确认重新构建后的 `web/dist/` 与源码一致。
+网页源码位于 `web/src/`，使用 React、TypeScript 和 Vite。首次开发运行 `npm ci --prefix web`，修改后运行 `npm run typecheck --prefix web` 与 `npm run build --prefix web`；改动样式或视觉令牌时同时运行 `python3 docs/frontend-standard/validate.py` 与 `python3 scripts/validate-brand-tokens.py`。构建产物 `web/dist/` 随仓库提交，并由 Go 内嵌，因此直接执行 `go build ./cmd/rollbook` 无需 Node。提交前确认重新构建后的 `web/dist/` 与源码一致。
+
+采用 Apache-2.0 许可证开源。
