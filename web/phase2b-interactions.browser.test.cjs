@@ -107,6 +107,8 @@ function buildFixtures() {
 
 async function setupRoutes(page, fixtures, options = {}) {
   let created = null;
+  let signedIn = !options.unauth;
+  let configCalls = 0;
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: async (text) => { window.__copied = text; } },
@@ -125,9 +127,17 @@ async function setupRoutes(page, fixtures, options = {}) {
       return route.fulfill({ contentType: mime[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file) });
     }
     const json = (data, status = 200) => route.fulfill({ status, json: data });
-    if (p === '/api/auth/session') return options.unauth ? json({ message: 'unauthorized' }, 401) : json({ login: 'owner', identity_type: 'local', can_change_password: true });
-    if (p === '/api/config') return json({ http_risk: false, login_methods: { local: true } });
+    if (p === '/api/auth/login' && req.method() === 'POST') {
+      signedIn = true;
+      return json({ login: 'owner' });
+    }
+    if (p === '/api/auth/session') return !signedIn ? json({ message: 'unauthorized' }, 401) : json({ login: 'owner', identity_type: 'local', can_change_password: true });
+    if (p === '/api/config') {
+      configCalls += 1;
+      return json({ http_risk: false, login_methods: { local: true } });
+    }
     if (p === '/api/version') return json({ version: 'v0.14.0', commit: '94e3ab3' });
+    if (!signedIn) return json({ message: 'unauthorized' }, 401);
     if (p === '/api/browse') return json(fixtures.all.filter((x) => x.type === url.searchParams.get('type')));
     if (p === '/api/search') {
       const q = (url.searchParams.get('q') || '').toLowerCase();
@@ -181,7 +191,11 @@ async function setupRoutes(page, fixtures, options = {}) {
     if (p.startsWith('/api/services/')) return json({ service: fixtures.services[0], host: fixtures.hosts[1], ips: [], ports: [], endpoints: [fixtures.endpoints[0]], dependencies: [], versions: [], notes: [], changes: [] });
     return json([]);
   });
-  return { getCreated: () => created };
+  return {
+    getCreated: () => created,
+    getConfigCalls: () => configCalls,
+    setSignedIn: (value) => { signedIn = value; },
+  };
 }
 
 test('Phase 2B 专项：⌘K Command Palette 键盘导航/防抖搜索/动作、拓扑 Inspector Drawer、AssetForm 三段分组与 Pending 视觉 Diff', async () => {
@@ -201,6 +215,10 @@ test('Phase 2B 专项：⌘K Command Palette 键盘导航/防抖搜索/动作、
     // 1. 已登录桌面端全链路交互验证
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', colorScheme: 'light' });
     page.setDefaultTimeout(8000);
+    const consoleErrors = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
     await page.addInitScript(() => localStorage.setItem('rollbook.theme', 'light'));
     const state = await setupRoutes(page, fixtures);
     await page.goto('http://rollbook.test/');
@@ -212,6 +230,7 @@ test('Phase 2B 专项：⌘K Command Palette 键盘导航/防抖搜索/动作、
     const palette = page.locator('.command-palette');
     await palette.waitFor({ state: 'visible' });
     const cpInput = palette.locator('.command-palette-input');
+    await page.waitForFunction(() => document.activeElement === document.querySelector('.command-palette-input'));
     assert.equal(await cpInput.evaluate((el) => el === document.activeElement), true);
     assert.equal(await palette.locator('[role="listbox"] [role="option"]').count(), 14);
     const firstActive = await cpInput.getAttribute('aria-activedescendant');
@@ -224,8 +243,60 @@ test('Phase 2B 专项：⌘K Command Palette 键盘导航/防抖搜索/动作、
     await palette.getByRole('option', { name: /切换浅\/深主题/ }).click();
     await palette.waitFor({ state: 'detached' });
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
-    // 恢复焦点至触发元素
+    // 等待 Radix FocusScope 异步恢复焦点至触发元素
+    await page.waitForFunction(() => document.activeElement === document.querySelector('button.top-search'));
     assert.equal(await topSearchBtn.evaluate((el) => el === document.activeElement), true);
+
+    // 1b-debounce. Command Palette 防抖期不闪现空态，改词防抖期不残留/不误开旧结果，防抖中按 Enter 携带当前词进完整搜索页
+    await page.keyboard.press('Control+k');
+    await palette.waitFor({ state: 'visible' });
+    await page.evaluate(() => {
+      const box = document.getElementById('command-palette-listbox');
+      window.__cpSawEmpty = false;
+      window.__cpSawSearching = false;
+      window.__cpObserver = new MutationObserver(() => {
+        if (box?.querySelector('.command-palette-empty')) window.__cpSawEmpty = true;
+        if (box?.querySelector('.command-palette-status')) window.__cpSawSearching = true;
+      });
+      window.__cpObserver.observe(box, { childList: true, subtree: true });
+    });
+    await cpInput.fill('Proxmox');
+    await palette.getByRole('option', { name: /Proxmox VE 01/ }).waitFor();
+    const firstDebounceTrace = await page.evaluate(() => {
+      window.__cpObserver?.disconnect();
+      return { sawEmpty: window.__cpSawEmpty, sawSearching: window.__cpSawSearching };
+    });
+    assert.equal(firstDebounceTrace.sawSearching, true, '首次键入防抖期间应展示「正在搜索…」');
+    assert.equal(firstDebounceTrace.sawEmpty, false, '首次键入防抖期间不得闪现「没有匹配的资产记录」');
+
+    // 快速改词「群晖」并在 160ms 防抖窗口内立即检查 DOM 与按 Enter
+    const rapidChange = await page.evaluate(async () => {
+      const input = document.querySelector('.command-palette-input');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(input, '群晖');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const optionTexts = [...document.querySelectorAll('.command-palette [role="option"]')].map((el) => el.textContent || '');
+      const hasSearching = Boolean(document.querySelector('.command-palette-status'));
+      const hasEmpty = Boolean(document.querySelector('.command-palette-empty'));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      return { optionTexts, hasSearching, hasEmpty };
+    });
+    assert.equal(rapidChange.hasSearching, true, JSON.stringify(rapidChange));
+    assert.equal(rapidChange.hasEmpty, false, JSON.stringify(rapidChange));
+    assert.equal(rapidChange.optionTexts.some((txt) => txt.includes('Proxmox')), false, `改词防抖期内不得残留旧结果: ${JSON.stringify(rapidChange)}`);
+    await palette.waitFor({ state: 'detached' });
+    await page.waitForURL('**/search');
+    await page.locator('.search-box input').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('.search-box input').inputValue(), '群晖');
+
+    // 无命中查询在防抖及请求结束后正常展示空态
+    await page.keyboard.press('Control+k');
+    await palette.waitFor({ state: 'visible' });
+    await cpInput.fill('绝对不存在的资产xyz');
+    await palette.locator('.command-palette-empty').waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+    await palette.waitFor({ state: 'detached' });
 
     // 1b. Command Palette：防抖实时搜索 IP/服务，Enter 直达资产详情
     await page.keyboard.press('Meta+k');
@@ -254,13 +325,38 @@ test('Phase 2B 专项：⌘K Command Palette 键盘导航/防抖搜索/动作、
     await form.locator('#asset-field-name').fill('实验室主机');
     assert.equal((await form.locator('.form-advanced-id').innerText()).trim(), 'host:实验室主机');
     assert.equal(await form.locator('#asset-field-id').isVisible(), false);
+    await form.locator('#asset-field-kind').selectOption('物理机');
+    await form.locator('#asset-field-reason').fill('测试录入');
+
+    // 回归：展开清空 ID 并重新折叠「进阶设置」后提交，不得报 not focusable，应自动展开并聚焦 ID 字段展示错误
     await form.locator('details.form-advanced summary').click();
     await form.locator('#asset-field-id').waitFor({ state: 'visible' });
+    assert.equal(await form.locator('#asset-field-id').getAttribute('aria-required'), 'true');
+    await form.locator('#asset-field-id').fill('');
+    await form.locator('details.form-advanced summary').click();
+    assert.equal(await form.locator('details.form-advanced').evaluate((el) => el.open), false);
+    await form.getByRole('button', { name: '创建' }).click();
+    await form.locator('#asset-field-id').waitFor({ state: 'visible' });
+    assert.equal(await form.locator('details.form-advanced').evaluate((el) => el.open), true);
+    assert.equal(await form.locator('#asset-field-id').getAttribute('aria-invalid'), 'true');
+    assert.equal(await form.locator('#asset-field-id').getAttribute('aria-describedby'), 'asset-error-id');
+    await form.locator('#asset-error-id').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.activeElement === document.querySelector('#asset-field-id'));
+    assert.equal(consoleErrors.some((msg) => /not focusable/i.test(msg)), false, `折叠 ID 校验不得触发原生 not focusable 错误: ${JSON.stringify(consoleErrors)}`);
+
+    // 仅含类型前缀 host: 且折叠时提交同样自动展开并提示
+    await form.locator('#asset-field-id').fill('host:');
+    await form.locator('details.form-advanced summary').click();
+    assert.equal(await form.locator('details.form-advanced').evaluate((el) => el.open), false);
+    await form.getByRole('button', { name: '创建' }).click();
+    await form.locator('#asset-field-id').waitFor({ state: 'visible' });
+    assert.equal(await form.locator('#asset-field-id').getAttribute('aria-invalid'), 'true');
+    await form.locator('#asset-error-id').waitFor({ state: 'visible' });
+
     await form.locator('#asset-field-id').fill('host:lab-custom');
+    assert.equal(await form.locator('#asset-field-id').getAttribute('aria-invalid'), 'false');
     // 校验 JSON 错误自动聚焦并标记 aria-invalid / aria-describedby
-    await form.locator('#asset-field-kind').selectOption('物理机');
     await form.locator('#asset-field-resources_json').fill('{bad-json');
-    await form.locator('#asset-field-reason').fill('测试录入');
     await form.getByRole('button', { name: '创建' }).click();
     assert.equal(await form.locator('#asset-field-resources_json').getAttribute('aria-invalid'), 'true');
     assert.equal(await form.locator('#asset-field-resources_json').getAttribute('aria-describedby'), 'asset-error-resources_json');
@@ -350,6 +446,21 @@ test('Phase 2B 专项：⌘K Command Palette 键盘导航/防抖搜索/动作、
     assert.equal(await updateRow.locator('.diff-conflict-badge').count(), 1);
     assert.ok((await page.locator('.proposal-diff-row[data-diff-kind="create"] ins.diff-new').count()) >= 1);
     assert.equal(await page.locator('.proposal-diff-row[data-diff-kind="delete"] del.diff-old').count(), 1);
+
+    // 3b. 会话失效（401 -> rollbook:unauthorized）关闭 Command Palette、重新拉取 /api/config，重登录后面板不残留弹出
+    await page.keyboard.press('Control+k');
+    await palette.waitFor({ state: 'visible' });
+    const configBefore401 = state.getConfigCalls();
+    state.setSignedIn(false);
+    await cpInput.fill('expire-session-401');
+    await palette.waitFor({ state: 'detached' });
+    await page.locator('#login-form').waitFor({ state: 'visible' });
+    assert.ok(state.getConfigCalls() > configBefore401, `会话失效退回登录页时应重新拉取 /api/config (before=${configBefore401}, after=${state.getConfigCalls()})`);
+    await page.locator('#login-form input[name="login"]').fill('owner');
+    await page.locator('#login-form input[name="password"]').fill('password');
+    await page.locator('#login-form button[type="submit"]').click();
+    await page.locator('#app').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('.command-palette').count(), 0, '无刷新重登录后 Command Palette 不得残留弹出');
     await page.close();
 
     // 4. 多视口（1440/1024/768/390/320）浅深双主题零横滚验收与可选配对截图输出

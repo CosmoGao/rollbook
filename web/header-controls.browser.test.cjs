@@ -67,14 +67,17 @@ test('HEADER 搜索入口、Command Palette 快捷键与主题/账户控件在�
    const palette=page.locator('.command-palette');
    await palette.waitFor({state:'visible'});
    const paletteInput=palette.locator('.command-palette-input');
+   await page.waitForFunction(()=>document.activeElement===document.querySelector('.command-palette-input'));
    assert.equal(await paletteInput.evaluate(el=>el===document.activeElement),true);
    await page.keyboard.press('Escape');
    await palette.waitFor({state:'detached'});
+   await page.waitForFunction(sel=>document.activeElement===document.querySelector(sel),search);
    assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
 
    // Ctrl+K 与 Meta+K 均唤起悬浮 Command Palette，可输入并携带查询词进入完整搜索页
    await page.keyboard.press('Control+k');
    await palette.waitFor({state:'visible'});
+   await page.waitForFunction(()=>document.activeElement===document.querySelector('.command-palette-input'));
    assert.equal(await paletteInput.evaluate(el=>el===document.activeElement),true);
    await paletteInput.fill('server');
    await palette.getByRole('option',{name:/server-01/}).waitFor();
@@ -85,6 +88,7 @@ test('HEADER 搜索入口、Command Palette 快捷键与主题/账户控件在�
 
    await page.keyboard.press('Meta+k');
    await palette.waitFor({state:'visible'});
+   await page.waitForFunction(()=>document.activeElement===document.querySelector('.command-palette-input'));
    assert.equal(await paletteInput.evaluate(el=>el===document.activeElement),true);
    await page.keyboard.press('Escape');
    await palette.waitFor({state:'detached'});

@@ -412,7 +412,11 @@ function AssetForm({ type, original, api, translate: t, enumLabel, types, open, 
   const focusField = (field: string) => {
     if (advancedFieldKeys.includes(field) || field === 'id') {
       setAdvancedOpen(true);
-      requestAnimationFrame(() => document.getElementById('asset-field-' + field)?.focus());
+      requestAnimationFrame(() => {
+        const target = document.getElementById('asset-field-' + field);
+        target?.focus();
+        target?.scrollIntoView({ block: 'nearest' });
+      });
     } else {
       document.getElementById('asset-field-' + field)?.focus();
     }
@@ -424,6 +428,21 @@ function AssetForm({ type, original, api, translate: t, enumLabel, types, open, 
     setError('');
     setFieldErrors({});
     try {
+      if (!original) {
+        const trimmedId = id.trim();
+        const idPrefix = type + ':';
+        if (!trimmedId || trimmedId === idPrefix || !trimmedId.startsWith(idPrefix)) {
+          setFieldErrors({
+            id:
+              !trimmedId || trimmedId === idPrefix
+                ? t('请填写有效的对象 ID')
+                : t('对象 ID 需以当前类型前缀开头：') + idPrefix,
+          });
+          focusField('id');
+          setBusy(false);
+          return;
+        }
+      }
       const fields: Record<string, any> = {};
       for (const field of fieldsList) {
         let value = values[field];
@@ -657,7 +676,10 @@ function AssetForm({ type, original, api, translate: t, enumLabel, types, open, 
                       onChange={(event) => {
                         const value = event.target.value;
                         setName(value);
-                        if (!idEdited) setId(type + ':' + slug(value));
+                        if (!idEdited) {
+                          clearFieldError('id');
+                          setId(type + ':' + slug(value));
+                        }
                       }}
                       required
                     />
@@ -735,12 +757,20 @@ function AssetForm({ type, original, api, translate: t, enumLabel, types, open, 
                           id="asset-field-id"
                           className="mono"
                           value={id}
+                          aria-required="true"
+                          aria-invalid={Boolean(fieldErrors.id)}
+                          aria-describedby={fieldErrors.id ? 'asset-error-id' : undefined}
                           onChange={(event) => {
+                            clearFieldError('id');
                             setId(event.target.value);
                             setIdEdited(true);
                           }}
-                          required
                         />
+                        {fieldErrors.id && (
+                          <span id="asset-error-id" className="field-error" role="alert">
+                            {fieldErrors.id}
+                          </span>
+                        )}
                       </label>
                     )}
                     {advancedFieldKeys.map(renderField)}

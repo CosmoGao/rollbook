@@ -113,23 +113,30 @@ export function CommandPalette({
     setActiveIndex(0);
   }, [open]);
 
+  const trimmed = query.trim();
+  const normalizedQuery = trimmed.toLocaleLowerCase();
+  const isDebouncing = trimmed.length > 0 && trimmed !== debounced;
+  const hasFreshQuery = trimmed.length > 0 && trimmed === debounced;
+
   useEffect(() => {
     if (!open) return;
-    const trimmed = query.trim();
     if (!trimmed) {
       setDebounced('');
       return;
     }
     const timer = window.setTimeout(() => setDebounced(trimmed), 160);
     return () => window.clearTimeout(timer);
-  }, [query, open]);
+  }, [trimmed, open]);
 
   const searchQuery = useQuery({
     queryKey: ['command-palette-search', debounced],
-    enabled: open && debounced.length > 0,
+    enabled: open && hasFreshQuery,
     queryFn: () => api<SearchHit[]>('/api/search?q=' + encodeURIComponent(debounced)),
     staleTime: 10000,
   });
+
+  const isSearching =
+    trimmed.length > 0 && (isDebouncing || searchQuery.isLoading || (hasFreshQuery && searchQuery.isPending));
 
   const closeAndRun = (action: () => void, restoreFocus = false) => {
     skipRestoreFocusRef.current = !restoreFocus;
@@ -284,18 +291,17 @@ export function CommandPalette({
     [en, effectiveTheme, onCreateAsset, onToggleTheme, onOpenChange]
   );
 
-  const trimmed = query.trim();
-  const normalizedQuery = trimmed.toLocaleLowerCase();
-
   const items = useMemo<PaletteItem[]>(() => {
     if (!trimmed) {
       return [...navItems, ...actionItems];
     }
-    const resultItems: PaletteItem[] = (searchQuery.data || []).slice(0, 12).map((hit) => ({
-      key: `hit-${hit.id}`,
-      group: 'results',
-      hit,
-    }));
+    const resultItems: PaletteItem[] = hasFreshQuery
+      ? (searchQuery.data || []).slice(0, 12).map((hit) => ({
+          key: `hit-${hit.id}`,
+          group: 'results',
+          hit,
+        }))
+      : [];
     const matchingNav = navItems.filter(
       (item) =>
         item.label.toLocaleLowerCase().includes(normalizedQuery) ||
@@ -307,11 +313,11 @@ export function CommandPalette({
         item.keywords.toLocaleLowerCase().includes(normalizedQuery)
     );
     return [...resultItems, ...matchingNav, ...matchingActions];
-  }, [trimmed, normalizedQuery, searchQuery.data, navItems, actionItems]);
+  }, [trimmed, hasFreshQuery, normalizedQuery, searchQuery.data, navItems, actionItems]);
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [trimmed, searchQuery.data]);
+  }, [trimmed, debounced, searchQuery.data]);
 
   useEffect(() => {
     if (!open || !items.length) return;
@@ -457,13 +463,13 @@ export function CommandPalette({
             role="listbox"
             aria-label={tx('搜索结果与快捷命令', 'Search results and quick commands')}
           >
-            {trimmed && searchQuery.isLoading && (
+            {isSearching && (
               <div className="command-palette-status" role="status" aria-live="polite">
                 {tx('正在搜索…', 'Searching…')}
               </div>
             )}
 
-            {trimmed && searchQuery.isError && (
+            {hasFreshQuery && !isSearching && searchQuery.isError && (
               <div className="command-palette-error" role="alert">
                 <span>{tx('检索失败，请重试。', 'Search failed. Please retry.')}</span>
                 <Button variant="outline" size="compact" type="button" onClick={() => void searchQuery.refetch()}>
@@ -520,7 +526,7 @@ export function CommandPalette({
               </div>
             )}
 
-            {trimmed && !searchQuery.isLoading && !searchQuery.isError && resultGroup.length === 0 && (
+            {hasFreshQuery && !isSearching && !searchQuery.isError && resultGroup.length === 0 && (
               <div className="command-palette-empty">
                 {tx('没有匹配的资产记录', 'No matching assets')}
               </div>

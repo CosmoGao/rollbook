@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { BrowserRouter } from 'react-router-dom';
@@ -216,6 +216,8 @@ function App() {
   const { t, i18n } = useTranslation();
   const [legacy, setLegacy] = useState<Legacy | null>(null);
   const [session, setSession] = useState<string | null>(null);
+  const sessionRef = useRef<string | null>(session);
+  sessionRef.current = session;
   const [canChangePassword, setCanChangePassword] = useState(true);
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountError, setAccountError] = useState('');
@@ -347,7 +349,16 @@ function App() {
   }, [legacy, authLoading, session, configReady]);
 
   useEffect(() => {
-    const unauthorized = () => setSession(null);
+    const unauthorized = () => {
+      const hadSession = sessionRef.current !== null;
+      sessionRef.current = null;
+      setPaletteOpen(false);
+      setAccountOpen(false);
+      setPasswordOpen(false);
+      setMobile(false);
+      if (hadSession) setConfigReady(false);
+      setSession(null);
+    };
     const refresh = () => void queryClient.invalidateQueries({ queryKey: ['pending-count'] });
     window.addEventListener('rollbook:unauthorized', unauthorized);
     window.addEventListener('rollbook:session', refresh);
@@ -480,7 +491,9 @@ function App() {
     setAccountError('');
     try {
       await legacy.api('/api/auth/logout', { method: 'POST' });
+      setPaletteOpen(false);
       setAccountOpen(false);
+      setMobile(false);
       setConfigReady(false);
       setSession(null);
       history.pushState({}, '', '/');
@@ -503,6 +516,8 @@ function App() {
     setAccountError('');
     try {
       await legacy.api('/api/auth/logout-all', { method: 'POST' });
+      setPaletteOpen(false);
+      setMobile(false);
       setConfigReady(false);
       setSession(null);
       history.pushState({}, '', '/');
@@ -524,6 +539,9 @@ function App() {
         body: JSON.stringify({ old_password: data.get('old'), new_password: data.get('next') }),
       });
       setPasswordOpen(false);
+      setPaletteOpen(false);
+      setAccountOpen(false);
+      setMobile(false);
       setConfigReady(false);
       setSession(null);
     } catch (error) {
