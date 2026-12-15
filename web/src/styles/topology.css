@@ -1,0 +1,414 @@
+@layer components {
+  /* =========================================================
+     ReactFlow 浅/深双主题变量完整覆写（彻底消除暗色 Controls/水印/边标签漏白）
+     ========================================================= */
+  .flow-container,
+  .topology-canvas {
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    color: var(--color-text);
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .flow-container {
+    height: 620px;
+    margin-top: 16px;
+  }
+
+  .topology-flow {
+    height: max(390px, calc(100vh - 310px));
+  }
+
+  .topology-canvas {
+    height: 500px;
+  }
+
+  .topology-controls {
+    margin-bottom: 14px;
+  }
+
+  .topology-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: end;
+  }
+
+  .topology-toolbar label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+    color: var(--color-text-muted);
+    font-weight: var(--font-weight-label);
+  }
+
+  .topology-toolbar select {
+    min-width: 180px;
+  }
+
+  .topology-tabs {
+    display: flex;
+    gap: 6px;
+    margin-top: 18px;
+    border-bottom: var(--border-width) solid var(--color-border);
+    overflow-x: auto;
+  }
+
+  .topology-tabs button {
+    min-height: var(--control-h);
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--color-text-muted);
+    padding: 8px 14px;
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+    font-weight: var(--font-weight-label);
+    white-space: nowrap;
+  }
+
+  .topology-tabs button:hover {
+    color: var(--color-text);
+  }
+
+  .topology-tabs button[aria-selected='true'] {
+    color: var(--color-selected-fg);
+    border-bottom-color: var(--color-link);
+    font-weight: 600;
+  }
+
+  /* 节点与站点卡片 */
+  .flow-label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 170px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .flow-label strong {
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--color-selected-fg);
+  }
+
+  .flow-label small {
+    font-size: 11px;
+    color: var(--color-text-muted);
+  }
+
+  .topology-site-card {
+    text-align: left;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    background: var(--color-surface);
+    color: var(--color-text);
+    border-radius: var(--radius-control);
+    overflow-y: auto;
+    overflow-x: hidden;
+    touch-action: pan-y;
+  }
+
+  .topology-site-card:focus-visible {
+    outline: var(--focus-width) solid var(--color-focus);
+    outline-offset: -2px;
+  }
+
+  .topology-site-card > header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px 16px;
+    border-bottom: var(--border-width) solid var(--color-border);
+    background: var(--color-selected-bg);
+    color: var(--color-selected-fg);
+  }
+
+  .topology-site-card > header strong {
+    font-size: var(--font-size-title-sm);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .topology-site-card > header small {
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-small);
+    color: var(--color-selected-fg);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .topology-site-scroll {
+    height: auto;
+    overflow: visible;
+    padding: 12px;
+  }
+
+  .topology-site-scroll section {
+    margin-bottom: 12px;
+    padding: 10px;
+    border: var(--border-width) dashed var(--color-border);
+    border-radius: var(--radius-control);
+  }
+
+  .topology-site-scroll h3 {
+    margin: 0 0 8px;
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-small);
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+
+  .topology-host-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .topology-host-card {
+    background: var(--color-surface);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-control);
+    min-width: 0;
+  }
+
+  .topology-host-card > button {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 100%;
+    min-height: var(--control-h);
+    text-align: left;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-text);
+    padding: 9px;
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+    overflow-wrap: anywhere;
+  }
+
+  .topology-host-card > button strong {
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+
+  .topology-host-card small {
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-small);
+    color: var(--color-text-muted);
+  }
+
+  .topology-host-card > .ghost,
+  .topology-host-children .ghost {
+    border: var(--border-width) solid var(--color-control-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+    min-height: var(--control-h);
+    font-size: var(--font-size-body);
+  }
+
+  .topology-host-children {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0 8px 8px;
+  }
+
+  .topology-host-children button {
+    min-height: var(--control-h);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--color-selected-bg);
+    color: var(--color-selected-fg);
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+    text-align: left;
+    padding: 6px 8px;
+    overflow-wrap: anywhere;
+  }
+
+  .topology-host-children small {
+    display: block;
+    line-height: 1.4;
+    color: var(--color-text-muted);
+  }
+
+  @media (max-width: 767px) {
+    .flow-container {
+      height: 480px;
+    }
+
+    .topology-toolbar label {
+      min-width: 0;
+      max-width: 100%;
+      width: 100%;
+      font-size: var(--font-size-mobile);
+    }
+
+    .topology-toolbar select {
+      min-width: 0;
+      width: 100%;
+    }
+
+    .topology-host-card > button strong,
+    .topology-host-children button,
+    .topology-host-card > .ghost,
+    .topology-host-children .ghost {
+      font-size: var(--font-size-mobile);
+    }
+  }
+
+  @media (pointer: coarse) {
+    .topology-host-card > button,
+    .topology-host-card > .ghost,
+    .topology-host-children button,
+    .topology-host-children .ghost,
+    .topology-tabs button {
+      min-height: var(--control-h-touch);
+    }
+  }
+}
+
+/* 非分层 ReactFlow 主题变量与控件覆写：通过更高特指度稳定高于 @xyflow/react 默认样式 */
+.flow-container .react-flow,
+.topology-canvas .react-flow {
+  --xy-background-color: var(--color-surface);
+  --xy-background-pattern-dots-color: var(--color-border);
+  --xy-background-pattern-lines-color: var(--color-border);
+  --xy-background-pattern-cross-color: var(--color-border);
+
+  --xy-node-color: var(--color-selected-fg);
+  --xy-node-background-color: var(--color-selected-bg);
+  --xy-node-border: 1px solid var(--color-control-border);
+  --xy-node-border-radius: var(--radius-control);
+
+  --xy-edge-stroke: var(--color-text-muted);
+  --xy-edge-stroke-selected: var(--color-focus);
+  --xy-edge-label-background-color: var(--color-surface);
+  --xy-edge-label-color: var(--color-text);
+
+  --xy-controls-button-background-color: var(--color-surface);
+  --xy-controls-button-background-color-hover: var(--color-surface-hover);
+  --xy-controls-button-color: var(--color-text);
+  --xy-controls-button-color-hover: var(--color-text);
+  --xy-controls-button-border-color: var(--color-border);
+  --xy-controls-box-shadow: none;
+
+  --xy-minimap-background-color: var(--color-surface);
+  --xy-minimap-mask-background-color: var(--color-overlay);
+  --xy-minimap-mask-stroke-color: var(--color-control-border);
+  --xy-minimap-node-background-color: var(--color-selected-bg);
+  --xy-minimap-node-stroke-color: var(--color-control-border);
+
+  --xy-attribution-background-color: transparent;
+  --xy-handle-background-color: var(--color-control-border);
+  --xy-handle-border-color: var(--color-surface);
+}
+
+.flow-container .react-flow__controls,
+.topology-canvas .react-flow__controls {
+  border: var(--border-width) solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  background: var(--color-surface);
+  box-shadow: none;
+}
+
+.flow-container .react-flow__controls-button,
+.topology-canvas .react-flow__controls-button {
+  width: 30px;
+  height: 30px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.flow-container .react-flow__controls-button:hover,
+.topology-canvas .react-flow__controls-button:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.flow-container .react-flow__controls-button:last-child,
+.topology-canvas .react-flow__controls-button:last-child {
+  border-bottom: 0;
+}
+
+.flow-container .react-flow__controls-button svg,
+.topology-canvas .react-flow__controls-button svg {
+  fill: currentColor;
+  stroke: currentColor;
+}
+
+.flow-container .react-flow__minimap,
+.topology-canvas .react-flow__minimap {
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.flow-container .react-flow__attribution,
+.topology-canvas .react-flow__attribution {
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  padding: 2px 6px;
+}
+
+.flow-container .react-flow__attribution a,
+.topology-canvas .react-flow__attribution a {
+  color: var(--color-text-muted);
+}
+
+/* 边标签与背景同步隐藏/悬停显现，避免非悬停态残留实心遮挡灰块 */
+.topology-flow .react-flow__edge-text,
+.topology-flow .react-flow__edge-textbg {
+  opacity: 0;
+  transition: opacity var(--duration-fast);
+}
+
+.topology-flow .react-flow__edge:hover .react-flow__edge-text,
+.topology-flow .react-flow__edge:hover .react-flow__edge-textbg,
+.topology-flow .react-flow__edge.selected .react-flow__edge-text,
+.topology-flow .react-flow__edge.selected .react-flow__edge-textbg {
+  opacity: 1;
+}
+
+.topology-flow .react-flow__edge-textbg {
+  fill: var(--color-surface);
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.topology-flow .react-flow__edge-text {
+  fill: var(--color-text);
+}
+
+.topology-flow .flow-relation {
+  opacity: 0.35;
+}
+
+.topology-flow .flow-relation:hover {
+  opacity: 1;
+}

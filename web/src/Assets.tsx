@@ -1,57 +1,458 @@
 import React, { useId, useState } from 'react';
 import { createRoot, Root } from 'react-dom/client';
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { Button } from './components/ui/button';
+import { StatusBadge } from './components/ui/badge';
 import { Tabs, CatalogTable, SkeletonRows } from './components/ui/catalog';
 import { HostTree, TreeAsset } from './components/HostTree';
 import { useTranslation } from 'react-i18next';
+import { queryClient } from './lib/query-client';
 
-type Asset={id:string;type:string;name:string;status?:string;site_id?:string;site_name?:string;primary_ip?:string;kind?:string;fields?:Record<string,unknown>};
-type API=<T>(path:string)=>Promise<T>;
-const client=new QueryClient({defaultOptions:{queries:{retry:1,staleTime:0}}});
-let root:Root|undefined;
-const typeEn:Record<string,string>={location:'Sites',uplink:'Uplinks',host:'Devices & hosts',network:'Networks',ip:'IP addresses',service:'Services',port:'Ports',endpoint:'Endpoints',dependency:'Dependencies',version:'Versions',credential:'Credential references',note:'Notes'};
-const types:Record<string,string>={location:'站点',uplink:'网络接入',host:'设备与主机',network:'网段',ip:'IP 地址',service:'服务',port:'端口',endpoint:'访问入口',dependency:'依赖',version:'版本',credential:'凭据引用',note:'笔记'};
-const tabs=['location','host','network','service'];
-function LocationCard({item,children,depth,onOpen,kind,en}:{item:Asset;children:React.ReactNode;depth:number;onOpen:(id:string,type:string)=>void;kind:string;en:boolean}){
-  const [expanded,setExpanded]=useState(depth<2);
-  const childrenId=useId();
-  const hasChildren=React.Children.count(children)>0;
-  return <section className="asset-location-node">
-    <div className="asset-location-card">
-      <button type="button" className="asset-location-open" onClick={()=>onOpen(item.id,item.type)}>
-        <strong>{item.name}</strong>{kind&&<small>{kind}</small>}
-      </button>
-      {hasChildren&&<button type="button" className="asset-location-expand" aria-label={(en?expanded?'Collapse ':'Expand ':expanded?'收起':'展开')+item.name} aria-expanded={expanded} aria-controls={childrenId} onClick={()=>setExpanded(value=>!value)}>{expanded?'−':'+'}</button>}
-    </div>
-    {hasChildren&&<div id={childrenId} className="asset-location-children" hidden={!expanded}>{children}</div>}
-  </section>;
+type Asset = {
+  id: string;
+  type: string;
+  name: string;
+  status?: string;
+  site_id?: string;
+  site_name?: string;
+  primary_ip?: string;
+  kind?: string;
+  fields?: Record<string, unknown>;
+};
+type API = <T>(path: string) => Promise<T>;
+let root: Root | undefined;
+
+const typeEn: Record<string, string> = {
+  location: 'Sites',
+  uplink: 'Uplinks',
+  host: 'Devices & hosts',
+  network: 'Networks',
+  ip: 'IP addresses',
+  service: 'Services',
+  port: 'Ports',
+  endpoint: 'Endpoints',
+  dependency: 'Dependencies',
+  version: 'Versions',
+  credential: 'Credential references',
+  note: 'Notes',
+};
+const types: Record<string, string> = {
+  location: '站点',
+  uplink: '网络接入',
+  host: '设备与主机',
+  network: '网段',
+  ip: 'IP 地址',
+  service: '服务',
+  port: '端口',
+  endpoint: '访问入口',
+  dependency: '依赖',
+  version: '版本',
+  credential: '凭据引用',
+  note: '笔记',
+};
+const tabs = ['location', 'host', 'network', 'service'];
+
+function LocationCard({
+  item,
+  children,
+  depth,
+  onOpen,
+  kind,
+  en,
+}: {
+  item: Asset;
+  children: React.ReactNode;
+  depth: number;
+  onOpen: (id: string, type: string) => void;
+  kind: string;
+  en: boolean;
+}) {
+  const [expanded, setExpanded] = useState(depth < 2);
+  const childrenId = useId();
+  const hasChildren = React.Children.count(children) > 0;
+  return (
+    <section className="asset-location-node">
+      <div className="asset-location-card">
+        <button
+          type="button"
+          className="asset-location-open"
+          onClick={() => onOpen(item.id, item.type)}
+        >
+          <strong>{item.name}</strong>
+          {kind && <small>{kind}</small>}
+        </button>
+        {hasChildren && (
+          <button
+            type="button"
+            className="asset-location-expand"
+            aria-label={(en ? (expanded ? 'Collapse ' : 'Expand ') : expanded ? '收起' : '展开') + item.name}
+            aria-expanded={expanded}
+            aria-controls={childrenId}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? '−' : '+'}
+          </button>
+        )}
+      </div>
+      {hasChildren && (
+        <div id={childrenId} className="asset-location-children" hidden={!expanded}>
+          {children}
+        </div>
+      )}
+    </section>
+  );
 }
-export function unmountAssets(){if(root){root.unmount();root=undefined}}
-export function mountAssets(target:Element,api:API,onCreate:(type:string)=>void,onOpen:(id:string,type:string)=>void,enumLabel:(field:string,value:string)=>string,initialType='location',initialView:'list'|'tree'='list'){
-  unmountAssets();root=createRoot(target);
-  root.render(<QueryClientProvider client={client}><Assets api={api} onCreate={onCreate} onOpen={onOpen} enumLabel={enumLabel} initialType={initialType} initialView={initialView}/></QueryClientProvider>);
+
+export function unmountAssets() {
+  if (root) {
+    root.unmount();
+    root = undefined;
+  }
 }
-function Assets({api,onCreate,onOpen,enumLabel,initialType,initialView}:{api:API;onCreate:(type:string)=>void;onOpen:(id:string,type:string)=>void;enumLabel:(field:string,value:string)=>string;initialType:string;initialView:'list'|'tree'}){
-  const [type,setType]=useState(initialType),[search,setSearch]=useState(''),[view,setView]=useState(initialView),[kind,setKind]=useState(''),[site,setSite]=useState('');
-  const query=useQuery({queryKey:['assets',type],queryFn:()=>api<Asset[]>('/api/browse?type='+type)});
-  const searchQuery=useQuery({queryKey:['asset-search',search],queryFn:()=>api<Asset[]>('/api/search?q='+encodeURIComponent(search.trim())),enabled:type==='host'&&!!search.trim()});
-  const sitesQuery=useQuery({queryKey:['asset-sites'],queryFn:()=>api<Asset[]>('/api/browse?type=location'),enabled:type==='host'});
-  const treeEnabled=type==='host'&&view==='tree';
-  const services=useQuery({queryKey:['host-tree','service'],queryFn:()=>api<TreeAsset[]>('/api/browse?type=service'),enabled:treeEnabled});
-  const ips=useQuery({queryKey:['host-tree','ip'],queryFn:()=>api<TreeAsset[]>('/api/browse?type=ip'),enabled:treeEnabled});
-  const {i18n}=useTranslation();const en=i18n.language.startsWith('en');
-  const label=(value:string)=>en?typeEn[value]:types[value];
-  const matched=new Set((searchQuery.data||[]).map(item=>item.id));
-  const permissionDenied=[query.error,searchQuery.error,services.error,ips.error].some(error=>error instanceof Error&&/权限不足|permission denied/i.test(error.message));
-  const items=(query.data||[]).filter(item=>(type==='host'?(!search.trim()||matched.has(item.id))&&(!kind||item.kind===kind)&&(!site||(site==='__unassigned__'?!item.site_id:item.site_id===site)):(item.name+' '+item.id+' '+(item.site_name||'')).toLocaleLowerCase().includes(search.toLocaleLowerCase())));
-  const locationTree=(entries:Asset[])=>{const seen=new Set<string>();const node=(item:Asset,depth=0):React.ReactNode=>{if(seen.has(item.id))return null;seen.add(item.id);return <LocationCard key={item.id} item={item} depth={depth} onOpen={onOpen} kind={enumLabel('kind',item.kind||String(item.fields?.kind||''))} en={en}>{entries.filter(child=>child.fields?.parent_id===item.id).map(child=>node(child,depth+1))}</LocationCard>};return <div className="asset-location-grid">{entries.filter(item=>!item.fields?.parent_id||!entries.some(parent=>parent.id===item.fields?.parent_id)).map(item=>node(item))}{entries.filter(item=>!seen.has(item.id)).map(item=>node(item))}</div>};
-  return <>
-    <div className="hero page-heading"><div><h1>{en?'Manage assets':'资产维护'}</h1><p className="muted">{en?'View, create, and maintain catalog assets by type.':'按类型查看、新建和维护清册。'}</p></div><Button onClick={()=>onCreate(type)}>{en?'New':'新建'}</Button></div>
-    <div className="asset-shortcuts"><Tabs items={tabs.map(value=>({value,label:label(value)}))} value={type} onChange={value=>{setType(value);setView('list');setSearch('')}}/></div>
-    <div className="filter-toolbar asset-toolbar"><div className="filter-fields"><input type="search" value={search} onChange={event=>setSearch(event.target.value)} placeholder={en?'Search assets':'搜索资产'} aria-label={en?'Search assets':'搜索资产'}/>{type==='host'&&<><select aria-label={en?'Device kind':'设备类别'} value={kind} onChange={event=>setKind(event.target.value)}><option value="">{en?'All kinds':'全部类别'}</option>{['物理机','NAS','虚拟机','LXC','容器','网络设备','智能电视','游戏机','机顶盒与播放器','音箱与音频设备','摄像头与门铃','打印与扫描设备','智能家居中枢与网关','家电','传感器与控制器','其他设备'].map(value=><option value={value} key={value}>{enumLabel('kind',value)}</option>)}</select><select aria-label={en?'Site':'站点'} value={site} onChange={event=>setSite(event.target.value)}><option value="">{en?'All sites':'全部站点'}</option>{(sitesQuery.data||[]).filter(item=>item.kind==='站点').map(item=><option value={item.id} key={item.id}>{item.name}</option>)}<option value="__unassigned__">{en?'Unassigned site':'未归属站点'}</option></select></>}<select className="field asset-type-select" aria-label={en?'Other asset types':'其他资产类型'} value={tabs.includes(type)?'':type} onChange={event=>{if(event.target.value){setType(event.target.value);setView('list');setSearch('')}}}><option value="">{en?'Other types':'其他类型'}</option>{Object.entries(types).filter(([key])=>!tabs.includes(key)).map(([key])=><option key={key} value={key}>{label(key)}</option>)}</select>{(search||kind||site)&&<Button variant="outline" onClick={()=>{setSearch('');setKind('');setSite('')}}>{en?'Clear filters':'清空筛选'}</Button>}</div>{type==='host'&&<div className="view-switch" role="group" aria-label={en?'Host view':'主机视图'}><Button variant={view==='list'?'default':'outline'} aria-pressed={view==='list'} onClick={()=>setView('list')}>{en?'List':'列表'}</Button><Button variant={view==='tree'?'default':'outline'} aria-pressed={view==='tree'} onClick={()=>setView('tree')}>{en?'Tree':'树'}</Button></div>}</div>
-    {query.isLoading||type==='host'&&search.trim()&&searchQuery.isLoading||treeEnabled&&(services.isLoading||ips.isLoading)?<SkeletonRows/>:query.isError||searchQuery.isError||treeEnabled&&(services.isError||ips.isError)?<div className="error" role="alert">{permissionDenied?(en?'Permission denied':'权限不足'):(en?'Failed to load assets':'加载失败')} <Button variant="outline" onClick={()=>{query.refetch();services.refetch();ips.refetch()}}>{en?'Retry':'重试'}</Button></div>:items.length&&type==='location'?locationTree(items):items.length&&treeEnabled?<HostTree hosts={items as TreeAsset[]} services={services.data||[]} ips={ips.data||[]} open={onOpen} enumLabel={enumLabel} en={en}/>:items.length?<CatalogTable headers={[en?'Name':'名称',en?'Kind':'类别',en?'Site':'站点',en?'Primary IP':'主 IP',en?'Status':'状态']}>
-      {items.map(item=><tr className="card" key={item.id} tabIndex={0} onClick={()=>onOpen(item.id,item.type)} onKeyDown={event=>{if(event.key==='Enter')onOpen(item.id,item.type)}}><td className="table-name">{item.name}</td><td>{item.kind?enumLabel('kind',item.kind):label(item.type)||item.type}</td><td>{item.site_name||'—'}</td><td>{item.primary_ip|| (item.type==='host'?(en?'No IP registered':'未登记 IP'):'—')}</td><td><span className={'tag'+(item.status==='停用'?' gray':'')}>{item.status==='停用'?(en?'Inactive':'停用'):(en?'Active':'在用')}</span></td></tr>)}
-    </CatalogTable>:<div className="empty">{query.data?.length?(en?'No matching assets':'没有匹配的资产'):(en?'No records yet; create one here':'暂无记录，可从这里新建')}</div>}
-  </>;
+
+export function mountAssets(
+  target: Element,
+  api: API,
+  onCreate: (type: string) => void,
+  onOpen: (id: string, type: string) => void,
+  enumLabel: (field: string, value: string) => string,
+  initialType = 'location',
+  initialView: 'list' | 'tree' = 'list'
+) {
+  unmountAssets();
+  root = createRoot(target);
+  root.render(
+    <QueryClientProvider client={queryClient}>
+      <Assets
+        api={api}
+        onCreate={onCreate}
+        onOpen={onOpen}
+        enumLabel={enumLabel}
+        initialType={initialType}
+        initialView={initialView}
+      />
+    </QueryClientProvider>
+  );
+}
+
+function Assets({
+  api,
+  onCreate,
+  onOpen,
+  enumLabel,
+  initialType,
+  initialView,
+}: {
+  api: API;
+  onCreate: (type: string) => void;
+  onOpen: (id: string, type: string) => void;
+  enumLabel: (field: string, value: string) => string;
+  initialType: string;
+  initialView: 'list' | 'tree';
+}) {
+  const [type, setType] = useState(initialType);
+  const [search, setSearch] = useState('');
+  const [view, setView] = useState(initialView);
+  const [kind, setKind] = useState('');
+  const [site, setSite] = useState('');
+  const query = useQuery({
+    queryKey: ['assets', type],
+    queryFn: () => api<Asset[]>('/api/browse?type=' + type),
+  });
+  const searchQuery = useQuery({
+    queryKey: ['asset-search', search],
+    queryFn: () => api<Asset[]>('/api/search?q=' + encodeURIComponent(search.trim())),
+    enabled: type === 'host' && !!search.trim(),
+  });
+  const sitesQuery = useQuery({
+    queryKey: ['asset-sites'],
+    queryFn: () => api<Asset[]>('/api/browse?type=location'),
+    enabled: type === 'host',
+  });
+  const treeEnabled = type === 'host' && view === 'tree';
+  const services = useQuery({
+    queryKey: ['host-tree', 'service'],
+    queryFn: () => api<TreeAsset[]>('/api/browse?type=service'),
+    enabled: treeEnabled,
+  });
+  const ips = useQuery({
+    queryKey: ['host-tree', 'ip'],
+    queryFn: () => api<TreeAsset[]>('/api/browse?type=ip'),
+    enabled: treeEnabled,
+  });
+  const { i18n } = useTranslation();
+  const en = i18n.language.startsWith('en');
+  const label = (value: string) => (en ? typeEn[value] : types[value]);
+  const matched = new Set((searchQuery.data || []).map((item) => item.id));
+  const permissionDenied = [query.error, searchQuery.error, services.error, ips.error].some(
+    (error) => error instanceof Error && /权限不足|permission denied/i.test(error.message)
+  );
+  const items = (query.data || []).filter((item) =>
+    type === 'host'
+      ? (!search.trim() || matched.has(item.id)) &&
+        (!kind || item.kind === kind) &&
+        (!site || (site === '__unassigned__' ? !item.site_id : item.site_id === site))
+      : (item.name + ' ' + item.id + ' ' + (item.site_name || ''))
+          .toLocaleLowerCase()
+          .includes(search.toLocaleLowerCase())
+  );
+  const locationTree = (entries: Asset[]) => {
+    const seen = new Set<string>();
+    const node = (item: Asset, depth = 0): React.ReactNode => {
+      if (seen.has(item.id)) return null;
+      seen.add(item.id);
+      return (
+        <LocationCard
+          key={item.id}
+          item={item}
+          depth={depth}
+          onOpen={onOpen}
+          kind={enumLabel('kind', item.kind || String(item.fields?.kind || ''))}
+          en={en}
+        >
+          {entries
+            .filter((child) => child.fields?.parent_id === item.id)
+            .map((child) => node(child, depth + 1))}
+        </LocationCard>
+      );
+    };
+    return (
+      <div className="asset-location-grid">
+        {entries
+          .filter((item) => !item.fields?.parent_id || !entries.some((parent) => parent.id === item.fields?.parent_id))
+          .map((item) => node(item))}
+        {entries.filter((item) => !seen.has(item.id)).map((item) => node(item))}
+      </div>
+    );
+  };
+
+  return (
+    <>
+      <div className="hero page-heading">
+        <div>
+          <h1>{en ? 'Manage assets' : '资产维护'}</h1>
+          <p className="muted">
+            {en
+              ? 'View, create, and maintain catalog assets by type.'
+              : '按类型查看、新建和维护清册。'}
+          </p>
+        </div>
+        <Button onClick={() => onCreate(type)}>{en ? 'New' : '新建'}</Button>
+      </div>
+      <div className="asset-shortcuts">
+        <Tabs
+          items={tabs.map((value) => ({ value, label: label(value) }))}
+          value={type}
+          onChange={(value) => {
+            setType(value);
+            setView('list');
+            setSearch('');
+          }}
+        />
+      </div>
+      <div className="filter-toolbar asset-toolbar">
+        <div className="filter-fields">
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={en ? 'Search assets' : '搜索资产'}
+            aria-label={en ? 'Search assets' : '搜索资产'}
+          />
+          {type === 'host' && (
+            <>
+              <select
+                aria-label={en ? 'Device kind' : '设备类别'}
+                value={kind}
+                onChange={(event) => setKind(event.target.value)}
+              >
+                <option value="">{en ? 'All kinds' : '全部类别'}</option>
+                {[
+                  '物理机',
+                  'NAS',
+                  '虚拟机',
+                  'LXC',
+                  '容器',
+                  '网络设备',
+                  '智能电视',
+                  '游戏机',
+                  '机顶盒与播放器',
+                  '音箱与音频设备',
+                  '摄像头与门铃',
+                  '打印与扫描设备',
+                  '智能家居中枢与网关',
+                  '家电',
+                  '传感器与控制器',
+                  '其他设备',
+                ].map((value) => (
+                  <option value={value} key={value}>
+                    {enumLabel('kind', value)}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label={en ? 'Site' : '站点'}
+                value={site}
+                onChange={(event) => setSite(event.target.value)}
+              >
+                <option value="">{en ? 'All sites' : '全部站点'}</option>
+                {(sitesQuery.data || [])
+                  .filter((item) => item.kind === '站点')
+                  .map((item) => (
+                    <option value={item.id} key={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                <option value="__unassigned__">{en ? 'Unassigned site' : '未归属站点'}</option>
+              </select>
+            </>
+          )}
+          <select
+            className="asset-type-select"
+            aria-label={en ? 'Other asset types' : '其他资产类型'}
+            value={tabs.includes(type) ? '' : type}
+            onChange={(event) => {
+              if (event.target.value) {
+                setType(event.target.value);
+                setView('list');
+                setSearch('');
+              }
+            }}
+          >
+            <option value="">{en ? 'Other types' : '其他类型'}</option>
+            {Object.entries(types)
+              .filter(([key]) => !tabs.includes(key))
+              .map(([key]) => (
+                <option key={key} value={key}>
+                  {label(key)}
+                </option>
+              ))}
+          </select>
+          {(search || kind || site) && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setSearch('');
+                setKind('');
+                setSite('');
+              }}
+            >
+              {en ? 'Clear filters' : '清空筛选'}
+            </Button>
+          )}
+        </div>
+        {type === 'host' && (
+          <div className="view-switch" role="group" aria-label={en ? 'Host view' : '主机视图'}>
+            <Button
+              variant={view === 'list' ? 'default' : 'outline'}
+              aria-pressed={view === 'list'}
+              onClick={() => setView('list')}
+            >
+              {en ? 'List' : '列表'}
+            </Button>
+            <Button
+              variant={view === 'tree' ? 'default' : 'outline'}
+              aria-pressed={view === 'tree'}
+              onClick={() => setView('tree')}
+            >
+              {en ? 'Tree' : '树'}
+            </Button>
+          </div>
+        )}
+      </div>
+      {query.isLoading ||
+      (type === 'host' && search.trim() && searchQuery.isLoading) ||
+      (treeEnabled && (services.isLoading || ips.isLoading)) ? (
+        <SkeletonRows />
+      ) : query.isError || searchQuery.isError || (treeEnabled && (services.isError || ips.isError)) ? (
+        <div className="error" role="alert">
+          {permissionDenied
+            ? en
+              ? 'Permission denied'
+              : '权限不足'
+            : en
+              ? 'Failed to load assets'
+              : '加载失败'}{' '}
+          <Button
+            variant="outline"
+            onClick={() => {
+              query.refetch();
+              services.refetch();
+              ips.refetch();
+            }}
+          >
+            {en ? 'Retry' : '重试'}
+          </Button>
+        </div>
+      ) : items.length && type === 'location' ? (
+        locationTree(items)
+      ) : items.length && treeEnabled ? (
+        <HostTree
+          hosts={items as TreeAsset[]}
+          services={services.data || []}
+          ips={ips.data || []}
+          open={onOpen}
+          enumLabel={enumLabel}
+          en={en}
+        />
+      ) : items.length ? (
+        <CatalogTable
+          headers={[
+            en ? 'Name' : '名称',
+            en ? 'Kind' : '类别',
+            en ? 'Site' : '站点',
+            en ? 'Primary IP' : '主 IP',
+            en ? 'Status' : '状态',
+          ]}
+        >
+          {items.map((item) => {
+            const statusValue = item.status || '在用';
+            const statusText =
+              statusValue === '停用'
+                ? en
+                  ? 'Inactive'
+                  : '停用'
+                : statusValue === '计划中'
+                  ? en
+                    ? 'Planned'
+                    : '计划中'
+                  : en
+                    ? 'Active'
+                    : '在用';
+            return (
+              <tr
+                className="card"
+                key={item.id}
+                tabIndex={0}
+                onClick={() => onOpen(item.id, item.type)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') onOpen(item.id, item.type);
+                }}
+              >
+                <td className="table-name">{item.name}</td>
+                <td>{item.kind ? enumLabel('kind', item.kind) : label(item.type) || item.type}</td>
+                <td>{item.site_name || '—'}</td>
+                <td className={item.primary_ip ? 'mono' : undefined}>
+                  {item.primary_ip || (item.type === 'host' ? (en ? 'No IP registered' : '未登记 IP') : '—')}
+                </td>
+                <td>
+                  <StatusBadge status={statusValue} label={statusText} />
+                </td>
+              </tr>
+            );
+          })}
+        </CatalogTable>
+      ) : (
+        <div className="empty">
+          {query.data?.length
+            ? en
+              ? 'No matching assets'
+              : '没有匹配的资产'
+            : en
+              ? 'No records yet; create one here'
+              : '暂无记录，可从这里新建'}
+        </div>
+      )}
+    </>
+  );
 }

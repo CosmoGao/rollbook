@@ -53,7 +53,7 @@ test('四类详情安全显示笔记、凭据与引用；变更筛选和共享�
   await page.locator('.filter-bar select').selectOption('host');
   await page.locator('.filter-bar input[type=date]').first().fill('2026-11-01');
   await page.locator('.filter-bar button').click();
-  await page.getByText('update · host:box').waitFor();
+  await page.getByText('修改 · host:box').waitFor();
   assert.equal(query.get('key'),'robot');assert.equal(query.get('object_type'),'host');assert.equal(query.get('since'),new Date('2026-11-01T00:00:00').toISOString());
   await page.locator('#nav [data-view=overview]').click();await page.locator('.section').filter({has:page.getByRole('heading',{name:'共享上下文'})}).getByRole('button',{name:'查看全部'}).click();
   await page.getByText('交接').waitFor();

@@ -54,7 +54,7 @@ test('Agent 接入：配置复制、Key 一次性明文、下载、中英文与�
   assert.match(await page.locator('.modal .setup-block').first().innerText(),/rb_once_secret/);
   await page.getByRole('button',{name:en?'Done':'完成'}).click();
   assert.equal(await page.getByText('rb_once_secret').count(),0);
-  await page.locator('.top-controls .theme-control select').selectOption('dark');
+  await page.locator('.top-controls .theme-toggle').click();
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
   if(process.env.ROLLBOOK_SCREENSHOT_DIR){fs.mkdirSync(process.env.ROLLBOOK_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.ROLLBOOK_SCREENSHOT_DIR,`agent-${scenario.width}-${en?'en':'zh'}-dark.png`),fullPage:true})}
   await page.close();

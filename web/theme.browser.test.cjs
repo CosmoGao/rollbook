@@ -18,6 +18,7 @@ test('主题在登录、导航和退出后显式选择且一次生效',async()=>
     if(pathname==='/api/auth/login'){signedIn=true;return route.fulfill({json:{login:'tester'}})}
     if(pathname==='/api/auth/logout'){signedIn=false;return route.fulfill({json:{}})}
     if(pathname==='/api/auth/session')return route.fulfill(signedIn?{json:{login:'tester'}}:{status:401,json:{}});
+    if(pathname==='/api/auth/profile')return route.fulfill({json:{email:'',feishu_enabled:false,feishu_bound:false,local_session:true}});
     if(pathname==='/api/config')return route.fulfill({json:{login_methods:{local:true}}});
     if(pathname==='/api/browse')return route.fulfill({json:[{id:'site',type:'location',name:'Site'}]});
     return route.fulfill({json:[]});
@@ -47,12 +48,23 @@ test('主题在登录、导航和退出后显式选择且一次生效',async()=>
    await page.locator('#login-form input[name=login]').fill('tester');
    await page.locator('#login-form input[name=password]').fill('password');
    await page.locator('#login-form button[type=submit]').click();
-   const app=page.locator('.top-controls .theme-control select');await app.waitFor({state:'visible'});
-   assert.equal(await app.inputValue(),'dark');
-   await app.selectOption('light');assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
-   await page.goto('http://rollbook.test/settings/personal');await app.waitFor({state:'visible'});
-   assert.equal(await app.inputValue(),'light');
-   await page.locator('.account-avatar').click();await page.getByRole('menuitem',{name:'退出登录'}).click();
+   // 登录后通过顶栏单键图标和账户菜单三态切换主题
+   const toggle=page.locator('.top-controls .theme-toggle');await toggle.waitFor({state:'visible'});
+   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+   assert.match(await toggle.locator('svg').getAttribute('class'),/lucide-moon/);
+   await toggle.click();
+   assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+   assert.match(await toggle.locator('svg').getAttribute('class'),/lucide-sun/);
+   await page.goto('http://rollbook.test/settings/personal');
+   const personalSelect=page.locator('.personal-prefs-grid select[aria-label="切换主题"]');
+   await personalSelect.waitFor({state:'visible'});
+   assert.equal(await personalSelect.inputValue(),'light');
+   await page.locator('.account-avatar').click();
+   await page.getByRole('menuitemradio',{name:'跟随系统'}).click();
+   assert.equal(await page.evaluate(()=>localStorage.getItem('rollbook.theme')),'system');
+   await page.getByRole('menuitemradio',{name:'浅色'}).click();
+   assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+   await page.getByRole('menuitem',{name:'退出登录'}).click();
    await login.waitFor({state:'visible'});assert.equal(await login.inputValue(),'light');
    assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
