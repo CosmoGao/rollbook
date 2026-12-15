@@ -20,7 +20,10 @@ import {
   History,
   Bot,
   Settings,
+  KeyRound,
+  Send,
 } from 'lucide-react';
+import { BrandMark } from './components/ui/brand-mark';
 import { Button } from './components/ui/button';
 import { AppOverlayHost, openConfirm } from './components/ui/dialog-service';
 import { DropdownMenu, DropdownMenuSeparator } from './components/ui/dropdown-menu';
@@ -122,6 +125,8 @@ const en = {
   本地账号: 'Local account',
   外部账号: 'External account',
   混合账号: 'Mixed account',
+  或通过第三方登录: 'Or continue with',
+  '使用 LDAP 账号登录': 'Sign in with your LDAP account',
 };
 
 const stored = localStorage.getItem('rollbook.language') || (navigator.language.startsWith('en') ? 'en' : 'zh-CN');
@@ -537,9 +542,7 @@ function App() {
   const navigation = (
     <>
       <div className="logo">
-        <span className="brand-mark" aria-hidden="true">
-          R
-        </span>
+        <BrandMark size={36} />
         <div>
           <strong>Rollbook</strong>
           <small>{t('服务与资产清册')}</small>
@@ -577,108 +580,128 @@ function App() {
   return (
     <>
       <div id="login" className="login-wrap" hidden={!!session || authLoading || !configReady}>
-        <div className="login-controls">
-          <ThemeControl choice={theme} onChange={changeTheme} className="login-theme" />
-          <select
-            id="login-language"
-            className="login-language"
-            aria-label="Language / 语言"
-            value={i18n.language}
-            onChange={(event) => void setLanguage(event.target.value)}
-          >
-            <option value="zh-CN">中文</option>
-            <option value="en">English</option>
-          </select>
-        </div>
-        <form id="login-form" className="login-card" onSubmit={login}>
-          <div className="brand-mark" aria-hidden="true">
-            R
+        <header className="login-topbar">
+          <div className="login-controls">
+            <ThemeControl choice={theme} onChange={changeTheme} className="login-theme" />
+            <select
+              id="login-language"
+              className="login-language"
+              aria-label="Language / 语言"
+              value={i18n.language}
+              onChange={(event) => void setLanguage(event.target.value)}
+            >
+              <option value="zh-CN">中文</option>
+              <option value="en">English</option>
+            </select>
           </div>
-          <p className="eyebrow">ROLLBOOK / {t('清册')}</p>
-          <h1>{t('登录清册')}</h1>
-          <p className="muted">{t('用管理员账号查看服务与资产。')}</p>
-          <p className="http-mode-notice" hidden={!httpRisk}>
-            {t('当前为 HTTP 模式：口令和 Key 会在网络中明文传输，仅限可信内网使用。')}
-          </p>
-          {new URLSearchParams(location.search).has('auth_error') && (
-            <p className="error" role="alert">
-              {t(
-                (
-                  {
-                    unmatched: '邮箱未匹配，请先用本地账号登录并绑定飞书',
-                    conflict: '飞书身份与邮箱归属冲突，请联系管理员',
-                    disabled: '此飞书绑定已禁用',
-                  } as Record<string, string>
-                )[new URLSearchParams(location.search).get('auth_error') || ''] ||
-                  '外部登录失败，请重试或选择其他方式。'
-              )}
+        </header>
+        <div className="login-main">
+          <form id="login-form" className="login-card" onSubmit={login}>
+            <BrandMark size={40} className="login-brand-mark" />
+            <p className="eyebrow">ROLLBOOK / {t('清册')}</p>
+            <h1>{t('登录清册')}</h1>
+            <p className="muted login-subtitle">{t('用管理员账号查看服务与资产。')}</p>
+            <p className="http-mode-notice" hidden={!httpRisk}>
+              {t('当前为 HTTP 模式：口令和 Key 会在网络中明文传输，仅限可信内网使用。')}
             </p>
-          )}
-          {(loginMethods.local || loginMethods.ldap) && (
-            <>
-              <div className="login-methods" role="group" aria-label={i18n.language === 'en' ? 'Sign-in method' : '登录方式'}>
-                {loginMethods.local && (
-                  <button
-                    type="button"
-                    aria-pressed={loginMethod === 'local'}
-                    onClick={() => setLoginMethod('local')}
-                  >
-                    {i18n.language === 'en' ? 'Local' : '本地账号'}
-                  </button>
+            {new URLSearchParams(location.search).has('auth_error') && (
+              <p className="error" role="alert">
+                {t(
+                  (
+                    {
+                      unmatched: '邮箱未匹配，请先用本地账号登录并绑定飞书',
+                      conflict: '飞书身份与邮箱归属冲突，请联系管理员',
+                      disabled: '此飞书绑定已禁用',
+                    } as Record<string, string>
+                  )[new URLSearchParams(location.search).get('auth_error') || ''] ||
+                    '外部登录失败，请重试或选择其他方式。'
                 )}
-                {loginMethods.ldap && (
-                  <button
-                    type="button"
-                    aria-pressed={loginMethod === 'ldap'}
-                    onClick={() => setLoginMethod('ldap')}
+              </p>
+            )}
+            {(loginMethods.local || loginMethods.ldap) && (
+              <>
+                {loginMethods.local && loginMethods.ldap && (
+                  <div
+                    className="login-methods"
+                    role="group"
+                    aria-label={i18n.language === 'en' ? 'Sign-in method' : '登录方式'}
                   >
-                    LDAP
-                  </button>
+                    <button
+                      type="button"
+                      aria-pressed={loginMethod === 'local'}
+                      onClick={() => setLoginMethod('local')}
+                    >
+                      {i18n.language === 'en' ? 'Local' : '本地账号'}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={loginMethod === 'ldap'}
+                      onClick={() => setLoginMethod('ldap')}
+                    >
+                      LDAP
+                    </button>
+                  </div>
                 )}
+                {!loginMethods.local && loginMethods.ldap && (
+                  <p className="hint login-method-only">{t('使用 LDAP 账号登录')}</p>
+                )}
+                <label>
+                  {t('账号')}
+                  <input
+                    name="login"
+                    autoComplete="username"
+                    required
+                    aria-invalid={!!loginError}
+                    aria-describedby={loginError ? 'login-error' : undefined}
+                  />
+                </label>
+                <label>
+                  {t('密码')}
+                  <input
+                    name="password"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    aria-invalid={!!loginError}
+                    aria-describedby={loginError ? 'login-error' : undefined}
+                  />
+                </label>
+                <button className="primary" type="submit" disabled={loginBusy} aria-busy={loginBusy}>
+                  {loginBusy ? t('正在加载') : t('登录')}
+                </button>
+              </>
+            )}
+            {(loginMethods.oidc || loginMethods.feishu) && (
+              <div className="login-external-section">
+                {(loginMethods.local || loginMethods.ldap) && (
+                  <div className="login-divider" role="separator">
+                    <span>{t('或通过第三方登录')}</span>
+                  </div>
+                )}
+                <div className="login-external-list">
+                  {loginMethods.oidc && (
+                    <a className="external-login" href="/api/auth/oidc/start">
+                      <KeyRound size={16} aria-hidden="true" />
+                      <span>{i18n.language === 'en' ? 'Sign in with OIDC' : '使用 OIDC 登录'}</span>
+                    </a>
+                  )}
+                  {loginMethods.feishu && (
+                    <a className="external-login" href="/api/auth/feishu/start">
+                      <Send size={16} aria-hidden="true" />
+                      <span>{i18n.language === 'en' ? 'Sign in with Feishu' : '使用飞书登录'}</span>
+                    </a>
+                  )}
+                </div>
               </div>
-              <label>
-                {t('账号')}
-                <input
-                  name="login"
-                  autoComplete="username"
-                  required
-                  aria-invalid={!!loginError}
-                  aria-describedby={loginError ? 'login-error' : undefined}
-                />
-              </label>
-              <label>
-                {t('密码')}
-                <input
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  aria-invalid={!!loginError}
-                  aria-describedby={loginError ? 'login-error' : undefined}
-                />
-              </label>
-              <button className="primary" type="submit" disabled={loginBusy} aria-busy={loginBusy}>
-                {loginBusy ? t('正在加载') : t('登录')}
-              </button>
-            </>
-          )}
-          {loginMethods.oidc && (
-            <a className="external-login" href="/api/auth/oidc/start">
-              {i18n.language === 'en' ? 'Sign in with OIDC' : '使用 OIDC 登录'}
-            </a>
-          )}
-          {loginMethods.feishu && (
-            <a className="external-login" href="/api/auth/feishu/start">
-              {i18n.language === 'en' ? 'Sign in with Feishu' : '使用飞书登录'}
-            </a>
-          )}
-          <p id="login-error" className="error" role="alert">
-            {loginError}
-          </p>
-        </form>
-        <footer id="login-build-version" className="login-version" aria-label="Rollbook version">
-          {build}
-        </footer>
+            )}
+            <p id="login-error" className="error" role="alert">
+              {loginError}
+            </p>
+          </form>
+          <footer id="login-build-version" className="login-version" aria-label="Rollbook version">
+            {build}
+          </footer>
+        </div>
       </div>
 
       <a className="skip-link" href="#content" hidden={!session}>
@@ -698,9 +721,12 @@ function App() {
                 <Dialog.Overlay className="mobile-overlay" />
                 <Dialog.Content className="mobile-drawer">
                   <div className="mobile-drawer-head">
-                    <Dialog.Title asChild>
-                      <h2>Rollbook</h2>
-                    </Dialog.Title>
+                    <div className="mobile-drawer-brand">
+                      <BrandMark size={28} />
+                      <Dialog.Title asChild>
+                        <h2>Rollbook</h2>
+                      </Dialog.Title>
+                    </div>
                     <Dialog.Close asChild>
                       <Button variant="ghost" size="icon" aria-label={t('取消')}>
                         <X size={20} aria-hidden="true" />

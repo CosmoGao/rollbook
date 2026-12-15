@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '../../docs/frontend-standard/tokens.css';
+@import './styles/brand-overrides.css';
 @import './styles/reset-and-base.css';
 @import './styles/shell.css';
 @import './styles/primitives.css';
