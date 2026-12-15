@@ -1,10 +1,10 @@
-# v0.15.0 发布说明草稿（待打 tag）
+# v0.15.0 正式发布说明
 
-本文件随独立发布文档 PR 提交，当前处于**待打 tag 状态**。目前尚无 `v0.15.0` 正式 tag、GitHub Release、GHCR 镜像 digest、六平台 CLI 归档或 `SHA256SUMS` 哈希；下文不预填任何不存在的产物摘要或校验值，亦不得视为正式产物证据。待本发布文档 PR 完成本地校验、CI 全绿、测试审查独立验收并 squash 合入 `main` 后，再于最终 `main` 提交推送 annotated tag `v0.15.0`，并在核验真实 Release 与全部产物后回写事实证据。**CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机**；现网登录策略与身份源配置保持不变。
+本版已正式发布：[v0.15.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.15.0)。发布文档（[#88](https://github.com/CosmoGao/rollbook/pull/88)）经 CI 与测试审查独立验收并 squash 合入 `main` 后，已于最终 `main` 提交推送 annotated tag `v0.15.0`；下文记录真实产物核验。**CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机**；现有实例不会自动升级，现网登录策略与身份源配置保持不变。本文发版后证据回写位于后续 `main`，不属于不可变的 `v0.15.0` tag。
 
-## 变更范围（`v0.14.0..main`）
+## 变更范围（`v0.14.0..v0.15.0`）
 
-本版依据 `v0.14.0..main` 的 8 个已合并提交（[#80](https://github.com/CosmoGao/rollbook/pull/80)–[#87](https://github.com/CosmoGao/rollbook/pull/87)）归档。其中 **[#80](https://github.com/CosmoGao/rollbook/pull/80) 仅为 `v0.14.0` 正式发布产物证据回写，不是本版功能变更**；其余 7 个 PR（[#81](https://github.com/CosmoGao/rollbook/pull/81)–[#87](https://github.com/CosmoGao/rollbook/pull/87)）全部为前端界面、静态图形标、令牌校验脚本与文档演进：
+本版依据 `v0.14.0..v0.15.0` 的已合并提交（[#80](https://github.com/CosmoGao/rollbook/pull/80)–[#87](https://github.com/CosmoGao/rollbook/pull/87) 及发布文档 [#88](https://github.com/CosmoGao/rollbook/pull/88)）归档。其中 **[#80](https://github.com/CosmoGao/rollbook/pull/80) 仅为 `v0.14.0` 正式发布产物证据回写，[#88](https://github.com/CosmoGao/rollbook/pull/88) 为 `v0.15.0` 发布文档归档，均不是本版功能变更**；其余 7 个 PR（[#81](https://github.com/CosmoGao/rollbook/pull/81)–[#87](https://github.com/CosmoGao/rollbook/pull/87)）全部为前端界面、静态图形标、令牌校验脚本与文档演进：
 
 1. **统一系统设置页与个人设置重构（[#81](https://github.com/CosmoGao/rollbook/pull/81)、[#82](https://github.com/CosmoGao/rollbook/pull/82)）**
    - 主侧栏「设置」直达统一系统设置页 `/settings`，将本地登录、LDAP / LDAPS、通用 OIDC、飞书、账号与绑定、认证审计、备份与恢复七个分组收拢于同一路由（`/settings?section=ldap|oidc|feishu|accounts|audit|backup`），提供桌面二级导航与窄屏单行切换栏；组间切换无弹窗保留草稿并标出「未保存」，离开设置或刷新时二次确认。
@@ -31,19 +31,34 @@
 
 ## 升级与回退
 
-经源码复核 `v0.14.0..main`，全部变更均位于前端代码、静态资产、校验脚本与文档，**无新增数据库迁移**（最新前向迁移仍为 `internal/db/migrations/018_feishu_email.sql`）、**无 Go 后端 API、认证/权限模型或密钥方案变更**；不改变现有登录策略或身份源启用状态。
+经源码复核 `v0.14.0..v0.15.0`，全部功能改动均位于前端代码、静态资产、校验脚本与文档，**无新增数据库迁移**（最新前向迁移仍为 `internal/db/migrations/018_feishu_email.sql`）、**无 Go 后端 API、认证/权限模型或密钥方案变更**；不改变现有登录策略或身份源启用状态。
 
 升级前仍须严格执行文件级冷快照与恢复点核验：先停服（例如 `docker compose stop rollbook`），完整备份包含 SQLite 主库及 `-wal`、`-shm` 文件的 `/data` 目录/卷，并另存独立使用的 `/backups` 卷；同时妥善保存原 `.env`、环境变量、`ROLLBOOK_AUTH_PEPPER`（或其 `_FILE` 文件）、身份源环境变量或 `_FILE` 文件以及认证配置加密所需密钥材料，并在隔离环境使用该快照验证可恢复性。**完整 YAML 备份不含页面身份源凭据，不可替代文件级快照。**Compose 停服与快照复制示例见 [README 升级和回退](../README.md#升级和回退)；仓库默认 `compose.yaml` 不自动转发身份源环境变量，须核对实际部署配置。
 
-回退时先停服，恢复升级前完整 `/data` 与独立 `/backups` 文件级快照、当时的配置与原 pepper 及身份源密钥材料，再启动上一正式镜像 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`（不要仅靠 YAML 恢复替代快照，也不得让新旧版本同时打开同一数据库）。若原 pepper 丢失或更换导致页面密文无法解密，须先在本机运行 `rollbook auth local-login enable` 保留本地恢复入口，再重新填写页面凭据。生产环境须等待正式 `v0.15.0` tag 与固定镜像 digest 核验完成后再升级，严禁使用 `:main`、`:latest` 或 `:sha-*`；实际宿主机部署不在本发布文档 PR 范围内执行。
+回退时先停服，恢复升级前完整 `/data` 与独立 `/backups` 文件级快照、当时的配置与原 pepper 及身份源密钥材料，再启动上一正式镜像 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`（不要仅靠 YAML 恢复替代快照，也不得让新旧版本同时打开同一数据库）。若原 pepper 丢失或更换导致页面密文无法解密，须先在本机运行 `rollbook auth local-login enable` 保留本地恢复入口，再重新填写页面凭据。生产环境升级请固定下文已核验的多架构镜像针 `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`，严禁使用 `:main`、`:latest` 或 `:sha-*`；实际宿主机部署另行办理，不在本发版范围内执行。
 
-## 正式发布后待核验（待打 tag）
+## 正式产物核验
 
-待本发布文档 PR 经 CI 与测试审查独立验收并 squash 合入 `main`，遵循[发版文档检查](releasing.md)在最终 `main` 提交推送 annotated tag `v0.15.0` 且 `Build` 工作流（`test` 与 `publish`）全绿后，逐项实测并另开证据回写 PR 填入真实事实（当前不预填任何未生成摘要或哈希）：
+正式 [v0.15.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.15.0)（非草稿、非预发布）。annotated tag `v0.15.0`（tag 对象 `47097588566e648542e10cfb3170ee06352d5c26`）解引用完整提交 SHA 为 `46ccc86bcdfbbfc0e0272206a8e8c1b95dc67f1c`，与推 tag 时最终 `main`（[#88](https://github.com/CosmoGao/rollbook/pull/88)）一致。tag `Build` 工作流 [49579695439](https://github.com/CosmoGao/rollbook/actions/runs/49579695439) 的 `test` 与 `publish` 均成功。
 
-- 核对 annotated tag `v0.15.0` 解引用完整提交 SHA 与推 tag 时的最终 `main` 一致，且创建的 GitHub Release 非 draft、非 prerelease；
-- 核对 GHCR 多架构镜像 index digest（形成可部署固定镜像针），以及 `linux/amd64`、`linux/arm64` 各自 manifest digest 和两个平台 image config 的 OCI 标签 `org.opencontainers.image.version=v0.15.0`、`org.opencontainers.image.revision=<tag 解引用完整 SHA>`；
-- 从正式 Release 下载六平台 CLI 压缩包、`install.sh` 与 `SHA256SUMS`，执行 `sha256sum -c SHA256SUMS` 全部通过，并在 `linux/amd64` 环境解包运行 `./rollbook version` 核对版本号与短提交号；
-- 将完整、脱敏的发布说明同步至 GitHub Release 正文并回写本文件与 [CHANGELOG.md](../CHANGELOG.md)。
+正式多架构镜像固定针：`ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`。
 
-**CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机**；产物核验完成不代表现网已部署。
+- `linux/amd64` manifest：`sha256:308d72bcfd32a4c60b017c0d5abb570f8d08a11ebd35be9a388ea94e152f96f3`（image config `sha256:9010b577633944cace058d314595807b56e5c9da6188c24b62d54890e436bedc`）
+- `linux/arm64` manifest：`sha256:2a1cd456b4537673c3ee1017d19c7b20c6cbc78cf71c8e01254d8ad6297851bc`（image config `sha256:5c9a8a3b3003221d306ee186fd7dd7ab5ca970fc7c9693aa1534c46503d28a9d`）
+- 两个平台 image config 的 OCI 标签均已读取并核对：`org.opencontainers.image.version=v0.15.0`、`org.opencontainers.image.revision=46ccc86bcdfbbfc0e0272206a8e8c1b95dc67f1c`、`org.opencontainers.image.source=https://github.com/CosmoGao/rollbook`、`org.opencontainers.image.licenses=Apache-2.0`。
+
+从正式 Release 下载六平台 CLI 归档、`install.sh` 与 `SHA256SUMS` 后，执行 `sha256sum -c SHA256SUMS`：七项全部 `OK`。`SHA256SUMS` 自身 SHA-256 为 `b4039000d15a07e6154c657834293723559e82d07ad42df8d8da8b15c5662ff8`。清单内容：
+
+```text
+783d90077c54376ad152441b051f9e3fa40ee33810a25449132f79bc31d14396  rollbook_v0.15.0_darwin_amd64.tar.gz
+51c05fba1fe8e9e9d4054325936be5ff30a19a8208fe15a5db801bc33a1086d2  rollbook_v0.15.0_darwin_arm64.tar.gz
+b8392442d6a3ad074b4a360fa312cf5cf192c94e5688f719ab037edf8de75c4f  rollbook_v0.15.0_linux_amd64.tar.gz
+d705425707b25581c015cdf08a8ac594acd9399dfbbd7e9f0b30cb355ee247f7  rollbook_v0.15.0_linux_arm64.tar.gz
+80c1b3726453800907ddce735b0cdb00aa66cff3d8651d3166348277311fb31b  rollbook_v0.15.0_windows_amd64.tar.gz
+4189431abe074298855b5101f2f73ea806a2d0dc4fa1b8591114f52a0052daf6  rollbook_v0.15.0_windows_arm64.tar.gz
+0aaba784085c18ccfb2a8a4b45b28a3b999bcf4aab9979d960381da177ef9515  install.sh
+```
+
+在 `linux/amd64` 解包并执行 `./rollbook version`，输出：`rollbook v0.15.0 (46ccc86)`。**CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机**；本节产物核验完成**不代表现网已部署**。
+
+复核命令：`git ls-remote origin refs/tags/v0.15.0 refs/tags/v0.15.0^{}`、`gh release view v0.15.0 --json url,name,isDraft,isPrerelease,assets`、`docker buildx imagetools inspect ghcr.io/cosmogao/rollbook:v0.15.0`、`crane manifest` 与 `crane config --platform linux/amd64|linux/arm64`（复算原始字节 SHA-256 并核对 OCI Labels）、`gh release download v0.15.0 --dir release-assets`、`cd release-assets && sha256sum -c SHA256SUMS`、`tar -xzf rollbook_v0.15.0_linux_amd64.tar.gz rollbook && ./rollbook version`。

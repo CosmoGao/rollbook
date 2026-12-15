@@ -2,13 +2,13 @@
 
 Rollbook 是面向家庭与小企业的自建服务和资产清册。请只在可信内网运行。英文说明见 [README.en.md](README.en.md)，版本变化见 [CHANGELOG.md](CHANGELOG.md)，发版检查见 [docs/releasing.md](docs/releasing.md)。
 
-## v0.15.0 统一设置页与全站 UI 升级（待发布）
+## v0.15.0 统一设置页与全站 UI 升级
 
 主侧栏「设置」直达统一系统设置页 `/settings`，左侧分组覆盖本地登录、LDAP / LDAPS、通用 OIDC、飞书、账号与绑定、认证审计、备份与恢复，`/settings?section=ldap|oidc|feishu|accounts|audit|backup` 可直接打开对应分组；组间切换无弹窗保留草稿并标出「未保存」，离开设置或刷新时会确认。右上角头像进入「个人设置」（`/settings/personal`），收整为账号信息、界面偏好（语言与三态主题）、邮箱与飞书、安全与会话四个区块，保留 `/settings/personal` 飞书绑定回调，并修复绑定表单复选框尺寸。
 
 全站 UI 完成分层样式重构（零 `!important`、Radix Dialog 替换全部原生 `confirm`/`prompt`）与项目级视觉升级：按 `docs/frontend-standard` §14.7 维护 `web/src/styles/brand-overrides.css` 与[项目视觉覆盖记录](docs/brand-overrides.md)，启用新石板蓝几何图形标（`icon.svg`、`icon-192.png`、`icon-512.png`、`BrandMark`）及升级后的登录页；工作台新增 `⌘K` / `Ctrl+K` 悬浮 Command Palette 命令面板、拓扑右侧检视抽屉（窄屏自适应为底部抽屉）与自适应紧凑节点卡片、资产表单三段分组与语义「必填」标签、待处理提案新旧值视觉 Diff 对比，并补全审计操作名与冲突字段中英文映射及搜索框聚焦态几何修复。
 
-经源码复核，相对 `v0.14.0` **无新增数据库迁移、无 Go 后端 API、权限或密钥方案变更**。当前 `v0.15.0` 处于待打 tag 状态，正式 tag、Release、镜像 digest 与 CLI 产物尚未创建（详见[发布草稿](docs/release-notes-v0.15.0.md)）；**CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机**，也不改变现网登录策略。后续升级前仍须停服保存包含 SQLite、`-wal`、`-shm` 的完整 `/data` 与独立 `/backups` 文件级快照、原 `.env`、`ROLLBOOK_AUTH_PEPPER`（或 `_FILE`）及身份源密钥材料并在隔离环境校验恢复（完整 YAML 不可替代快照，也不含页面凭据）；回退目标为上一正式镜像 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`。详见[升级和回退](#升级和回退)。
+经源码复核，相对 `v0.14.0` **无新增数据库迁移、无 Go 后端 API、权限或密钥方案变更**。[v0.15.0 正式 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.15.0)、多架构镜像与六平台 CLI 均已核验，详情见[本版说明](docs/release-notes-v0.15.0.md)；正式镜像针为 `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`。**CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机**，发版本身不部署，也不改变现网登录策略。升级前仍须停服保存包含 SQLite、`-wal`、`-shm` 的完整 `/data` 与独立 `/backups` 文件级快照、原 `.env`、`ROLLBOOK_AUTH_PEPPER`（或 `_FILE`）及身份源密钥材料并在隔离环境校验恢复（完整 YAML 不可替代快照，也不含页面凭据）；回退目标为上一正式镜像 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`。详见[升级和回退](#升级和回退)。
 
 ## v0.14.0 飞书邮箱与授权绑定
 
@@ -184,7 +184,7 @@ rollbook search 示例
 
 ## Docker Compose 部署
 
-宿主机需要 Docker Engine 和 Compose 插件。默认镜像是 `ghcr.io/cosmogao/rollbook:${ROLLBOOK_VERSION}`；试运行可用 `latest`，正式部署请在 `.env` 固定已验证的 `vX.Y.Z`（当前最新已核验正式版为 `v0.14.0`，`v0.15.0` 待正式打 tag 与产物核验后固定）。在仓库目录运行：
+宿主机需要 Docker Engine 和 Compose 插件。默认镜像是 `ghcr.io/cosmogao/rollbook:${ROLLBOOK_VERSION}`；试运行可用 `latest`，正式部署请在 `.env` 固定已验证的 `vX.Y.Z`（当前最新已核验正式版为 `v0.15.0`）。在仓库目录运行：
 
 ```sh
 cp .env.example .env
@@ -233,7 +233,7 @@ sudo chown -R 10001:10001 /srv/rollbook/data /srv/rollbook/backups
 
 ### 升级和回退
 
-从 `v0.14.0` 升级到待发布的 `v0.15.0` 前，先等待正式 annotated tag `v0.15.0`、GitHub Release 与核验通过的多架构镜像 digest，不使用 `main`、`latest` 或 `sha-*` 作为正式版；**CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机**。经源码复核，本版相对 `v0.14.0` **无新增数据库迁移、无 Go 后端 API/权限/密钥方案变更**，但升级前仍须停服并按下方命令保存完整 `/data`（含 SQLite 主库、`-wal`、`-shm`）及独立 `/backups` 文件级快照，同时保留原 `.env`、`ROLLBOOK_AUTH_PEPPER`（或其 `_FILE` 文件）与身份源密钥材料，并在隔离环境验证快照可恢复（完整 YAML 不含页面凭据，不可替代文件级快照）。回退时先停服，恢复升级前完整 `/data` 与 `/backups` 快照及当时的配置与密钥，再启动上一正式镜像 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`；若原 pepper 丢失或更换，先在本机运行 `rollbook auth local-login enable` 保留恢复入口，再重新填写页面凭据。以下 `v0.14.0` 及更早版本升级段为历史记录。
+从 `v0.14.0` 升级到已发布的 [v0.15.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.15.0) 前，使用已核验的正式镜像 `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`，不使用 `main`、`latest` 或 `sha-*` 作为正式版；**CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机**。经源码复核，本版相对 `v0.14.0` **无新增数据库迁移、无 Go 后端 API/权限/密钥方案变更**，但升级前仍须停服并按下方命令保存完整 `/data`（含 SQLite 主库、`-wal`、`-shm`）及独立 `/backups` 文件级快照，同时保留原 `.env`、`ROLLBOOK_AUTH_PEPPER`（或其 `_FILE` 文件）与身份源密钥材料，并在隔离环境验证快照可恢复（完整 YAML 不含页面凭据，不可替代文件级快照）。回退时先停服，恢复升级前完整 `/data` 与 `/backups` 快照及当时的配置与密钥，再启动上一正式镜像 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`；若原 pepper 丢失或更换，先在本机运行 `rollbook auth local-login enable` 保留恢复入口，再重新填写页面凭据。以下 `v0.14.0` 及更早版本升级段为历史记录。
 
 从 `v0.13.0` 升级到已发布的 `v0.14.0` 前，使用已核验的正式镜像 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`，不使用 `main`、`latest` 或 `sha-*` 作为正式版。停服后按下方命令保存完整 `/data`（含 SQLite、`-wal`、`-shm`）及独立 `/backups` 文件级快照，保留原配置、pepper 与身份源密钥，并在隔离环境验证恢复。`018_feishu_email.sql` 是前向迁移；回退先恢复升级前快照与当时配置密钥，再用 `ghcr.io/cosmogao/rollbook:v0.13.0@sha256:9946132f927915687972e257b27bca8e74505d526427e0aa5cc3003f5be18e5c`，不可让旧镜像读取新库。完整 YAML 不含页面凭据，也不能代替快照。以下 `v0.13.0` 升级段是上一版历史步骤。
 
