@@ -103,6 +103,7 @@ var reasonMessages = map[string]string{
 	"显示器不能建立宿主关系":             "A monitor cannot have or be a host",
 	"仅显示器可填写屏幕参数":             "Only monitors can have display specifications",
 	"仅可将其他设备补录为显示器":           "Only Other devices can be converted to monitors",
+	"请先处理该设备待确认的配件流转提议":       "Resolve the pending part move for this device first",
 	"显示器类别与档案不一致":             "Monitor kind and details do not match",
 	"换板或退役前须逐件确认去向和槽位":        "Review all parts and slots before replacing a board or retiring a device",
 	"请提供所有原设备和目标设备的当前版本":      "Provide current revisions for all source and target devices",

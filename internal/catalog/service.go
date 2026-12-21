@@ -268,8 +268,13 @@ func (s Service) applyUpdate(ctx context.Context, tx *sql.Tx, id string, rev int
 	}
 	if o.Type == "host" {
 		newKind := str(o.Fields["kind"])
-		if oldKind != newKind && newKind == "显示器" && oldKind != "其他设备" {
-			return o, invalidField("fields.kind", "仅可将其他设备补录为显示器", "")
+		if oldKind != newKind && newKind == "显示器" {
+			if oldKind != "其他设备" {
+				return o, invalidField("fields.kind", "仅可将其他设备补录为显示器", "")
+			}
+			if e = validateMonitorMoves(ctx, tx, id); e != nil {
+				return o, e
+			}
 		}
 		if e = validateHardwareHost(ctx, tx, o); e != nil {
 			return o, e
@@ -917,8 +922,7 @@ func referencedBy(ctx context.Context, tx *sql.Tx, id string) error {
  UNION ALL SELECT id FROM monitors WHERE id=?1
  UNION ALL SELECT id FROM changes WHERE action='update' AND state='待确认' AND object_id=?1
  AND json_extract(diff_json,'$.fields.kind')='显示器'
- UNION ALL SELECT id FROM changes WHERE action='move_parts' AND state='待确认'
- AND EXISTS (SELECT 1 FROM json_each(diff_json,'$.host_revs') WHERE key=?1)
+ UNION ALL SELECT change_id FROM (`+pendingMoveHosts+`) WHERE host_id=?1
  LIMIT 1`, id).Scan(&ref)
 	if err == nil {
 		refs = append(refs, ref)

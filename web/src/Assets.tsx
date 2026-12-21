@@ -56,6 +56,7 @@ const types: Record<string, string> = {
   note: '笔记',
 };
 const tabs = ['location', 'host', 'network', 'service'] as const;
+const isSite = (item: Asset) => item.kind === '站点' || item.fields?.kind === '站点';
 
 function LocationCard({
   item,
@@ -216,11 +217,13 @@ function Assets({
   const permissionDenied = [query.error, searchQuery.error, services.error, ips.error].some(
     (error) => error instanceof Error && /权限不足|permission denied/i.test(error.message)
   );
+  const matchesSite = (item: Asset) => {
+    const siteId = isSite(item) ? item.id : item.site_id;
+    return !site || (site === '__unassigned__' ? !siteId : siteId === site);
+  };
   const items = (query.data || []).filter((item) =>
     type === 'host'
-      ? (!search.trim() || matched.has(item.id)) &&
-        (!kind || item.kind === kind) &&
-        (!site || (site === '__unassigned__' ? !item.site_id : item.site_id === site))
+      ? (!search.trim() || matched.has(item.id)) && (!kind || item.kind === kind) && matchesSite(item)
       : (item.name + ' ' + item.id + ' ' + (item.site_name || ''))
           .toLocaleLowerCase()
           .includes(search.toLocaleLowerCase())
@@ -398,7 +401,7 @@ function Assets({
               >
                 <option value="">{en ? 'All sites' : '全部站点'}</option>
                 {(sitesQuery.data || [])
-                  .filter((item) => item.kind === '站点' || item.fields?.kind === '站点')
+                  .filter(isSite)
                   .map((item) => (
                     <option value={item.id} key={item.id}>
                       {item.name}
@@ -409,9 +412,7 @@ function Assets({
               {monitorsOnly && (
                 <MonitorFilters
                   en={en}
-                  locations={(sitesQuery.data || []).filter(
-                    (item) => !site || item.site_id === site || item.id === site
-                  )}
+                  locations={(sitesQuery.data || []).filter(matchesSite)}
                   resolutions={(tabQueries[1].data || []).flatMap(
                     (item) => item.fields?.monitor?.resolution || []
                   )}

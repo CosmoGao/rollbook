@@ -3,21 +3,78 @@ const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const withService = require('./real-service.cjs');
 
+function assetCreator(page, base, headers) {
+  return async (id, name, fields, tags = []) => {
+    const res = await page.request.post(base + '/api/assets', {
+      headers,
+      data: {
+        base_rev: 0,
+        reason: '盘点',
+        object: { id, name, type: id.split(':')[0], fields, tags },
+      },
+    });
+    assert.equal(res.status(), 200, await res.text());
+  };
+}
+
+test('显示器的具体位置与站点筛选一致，切换站点清空旧位置', () =>
+  withService(process.env.ROLLBOOK_MONITOR_SHOTS, async ({ page, base, headers, shot }) => {
+    const create = assetCreator(page, base, headers);
+    await create('location:site', '示例站点', { kind: '站点' });
+    for (const [key, name] of [
+      ['a', '甲'],
+      ['b', '乙'],
+      ['c', '丙'],
+    ]) {
+      const desk = 'location:' + key;
+      await create(desk, '书桌' + name, {
+        kind: '桌面',
+        parent_id: key === 'c' ? 'location:site' : undefined,
+      });
+      await create('host:' + key, '屏幕' + name, {
+        kind: '显示器',
+        location_id: desk,
+        model: 'U27',
+        monitor: { state: 'idle' },
+      });
+    }
+    await page.goto(base + '/assets');
+    for (const [width, height, theme] of [
+      [1440, 900, 'light'],
+      [390, 844, 'dark'],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate((value) => localStorage.setItem('rollbook.theme', value), theme);
+      await page.reload();
+      await page.getByRole('tab', { name: /站点/ }).press('ArrowRight');
+      await page.getByLabel('设备类别').selectOption('显示器');
+      const site = page.getByLabel('站点', { exact: true });
+      const location = page.getByLabel('具体位置');
+      const options = async () => (await location.locator('option').allTextContents()).sort();
+      const rows = page.locator('tbody tr');
+      await rows.filter({ hasText: '书桌丙' }).waitFor();
+      await site.selectOption({ label: '未归属站点' });
+      assert.equal(await rows.count(), 2);
+      assert.deepEqual(await options(), ['全部位置', '书桌甲', '书桌乙'].sort());
+      await location.selectOption('location:a');
+      const only = page.locator('tbody tr:only-child');
+      await only.filter({ hasText: '屏幕甲' }).waitFor();
+      assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      if (width < 768) await only.evaluate((e) => e.scrollIntoView({ block: 'end' }));
+      await shot('unassigned-' + theme + '-' + width + 'x' + height);
+      await site.selectOption('location:site');
+      assert.equal(await location.inputValue(), '');
+      assert.deepEqual(await options(), ['全部位置', '示例站点', '书桌丙'].sort());
+      await only.filter({ hasText: '屏幕丙' }).waitFor();
+    }
+  }));
+
 test('独立显示器建档、补录、筛选和审批', { timeout: 120000 }, () =>
   withService(
     process.env.ROLLBOOK_MONITOR_SHOTS,
     async ({ page, base, headers, binary, dir, button, shot }) => {
-      const create = async (id, name, fields, tags = []) => {
-        const res = await page.request.post(base + '/api/assets', {
-          headers,
-          data: {
-            base_rev: 0,
-            reason: '盘点',
-            object: { id, name, type: id.split(':')[0], fields, tags },
-          },
-        });
-        assert.equal(res.status(), 200, await res.text());
-      };
+      const create = assetCreator(page, base, headers);
       const site = 'location:home',
         desk = 'location:desk';
       await create(site, '示例站点', { kind: '站点' });

@@ -68,6 +68,22 @@ func decodeMonitor(raw []byte) (Monitor, string, error) {
 	return m, expires, err
 }
 
+// 补录前核对目标设备。恢复及合并时传空 ID，核对导入后的全部显示器。
+func validateMonitorMoves(ctx context.Context, tx *sql.Tx, id string) error {
+	var change string
+	err := tx.QueryRowContext(ctx, `SELECT change_id FROM (`+pendingMoveHosts+`)
+ WHERE host_id=?1 OR (?1='' AND host_id IN (SELECT id FROM monitors)) LIMIT 1`, id).Scan(&change)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return &ValidationError{Fields: []FieldError{{
+		Field: "fields.kind", Reason: "请先处理该设备待确认的配件流转提议", References: []string{change},
+	}}}
+}
+
 func saveMonitor(ctx context.Context, tx *sql.Tx, o *Object) error {
 	if o.Type != "host" || str(o.Fields["kind"]) != "显示器" {
 		return nil
@@ -128,6 +144,9 @@ func validateMonitorLinks(ctx context.Context, tx *sql.Tx) error {
 // ValidateMonitors 在备份恢复及合并导入事务内校验设备身份和扩展表的一一对应。
 func ValidateMonitors(ctx context.Context, tx *sql.Tx) error {
 	if err := validateMonitorLinks(ctx, tx); err != nil {
+		return err
+	}
+	if err := validateMonitorMoves(ctx, tx, ""); err != nil {
 		return err
 	}
 	var bad bool

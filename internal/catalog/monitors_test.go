@@ -278,6 +278,97 @@ func TestMonitorProposalRevalidatesHost(t *testing.T) {
 	}
 }
 
+func TestMonitorConversionPendingMove(t *testing.T) {
+	b := hardware(t)
+	const id = "host:screen"
+	b.asset(id, "host", map[string]any{"kind": "其他设备", "location_id": "location:site"})
+	p := auth.Principal{Level: auth.Propose, KeyID: "devices", KeyName: "devices"}
+	patch := catalog.Patch{Fields: map[string]any{"kind": "显示器", "monitor": map[string]any{"state": "idle"}}}
+	conversion, err := b.Propose(b.ctx, p, id, 1, patch, "补录屏幕", "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 装机提议的主对象是硬盘，设备编号只出现在流转内容中。
+	disk := b.kit("hdd", 1)[0]
+	move, err := b.MoveParts(b.ctx, p, b.batch("", install(disk, id, "A")), "装入硬盘", "mcp", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := move.(map[string]string)["id"]
+	blocked := func(err error) {
+		t.Helper()
+		var invalid *catalog.ValidationError
+		if !errors.As(err, &invalid) || len(invalid.Fields) != 1 || invalid.Fields[0].Field != "fields.kind" ||
+			!reflect.DeepEqual(invalid.Fields[0].References, []string{change}) {
+			t.Fatal("应提示阻止补录的流转提议", err)
+		}
+		h, err := b.Store.Get(b.ctx, id)
+		if err != nil || h.Rev != 1 || h.Fields["kind"] != "其他设备" || !reflect.DeepEqual(b.read(disk), disk) {
+			t.Fatal("拒绝补录时修改了设备或配件", h, err)
+		}
+	}
+	_, err = b.Update(b.ctx, b.user, id, 1, patch, "直接补录", "web")
+	blocked(err)
+	_, err = b.Propose(b.ctx, p, id, 1, patch, "新提议", "rest")
+	blocked(err)
+	_, err = b.Review(b.ctx, b.user, conversion, true)
+	blocked(err)
+
+	// 只阻止被引用的设备，驳回流转后原补录提议仍可批准。
+	b.asset(id+"2", "host", map[string]any{"kind": "其他设备", "location_id": "location:site"})
+	if _, err = b.Update(b.ctx, b.user, id+"2", 1, patch, "另一台屏幕", "web"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = b.Review(b.ctx, b.user, change, false); err != nil {
+		t.Fatal(err)
+	}
+	h, err := b.Review(b.ctx, b.user, conversion, true)
+	if err != nil || h.Rev != 2 || h.Fields["kind"] != "显示器" {
+		t.Fatal(h, err)
+	}
+}
+
+func TestMonitorConversionPreservesInstallation(t *testing.T) {
+	b := hardware(t)
+	const id = "host:device"
+	b.asset(id, "host", map[string]any{"kind": "其他设备", "location_id": "location:site"})
+	p := auth.Principal{Level: auth.Propose, KeyID: "devices", KeyName: "devices"}
+	disk := b.kit("hdd", 1)[0]
+	move, err := b.MoveParts(b.ctx, p, b.batch("", install(disk, id, "A")), "装入硬盘", "mcp", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := backup.Service{DB: b.Store.DB}
+	data, err := s.Export(b.ctx, "catalog")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, _, err := backup.Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range file.Tables["hosts"] {
+		if host["id"] == id {
+			host["kind"] = "显示器"
+		}
+	}
+	file.Tables["monitors"] = []map[string]any{{"id": id, "data_json": `{"state":"idle","purchase":{}}`}}
+	if err = s.Restore(b.ctx, file); !errors.Is(err, catalog.ErrInvalid) {
+		t.Fatal("恢复不应允许待审装机指向显示器", err)
+	}
+	if _, err = b.Review(b.ctx, b.user, move.(map[string]string)["id"], true); err != nil {
+		t.Fatal(err)
+	}
+	patch := catalog.Patch{Fields: monitorFields(65, 60)}
+	if _, err = b.Update(b.ctx, b.user, id, 2, patch, "补录屏幕", "web"); !errors.Is(err, catalog.ErrInvalid) {
+		t.Fatal("已装机设备仍应受历史记录保护", err)
+	}
+	h, err := b.Store.Get(b.ctx, id)
+	if err != nil || h.Rev != 2 || h.Fields["kind"] != "其他设备" || b.read(disk).HostID != id {
+		t.Fatal(h, err)
+	}
+}
+
 func TestMonitorEditAndPartialMove(t *testing.T) {
 	b := hardware(t)
 	const id = "host:standalone"

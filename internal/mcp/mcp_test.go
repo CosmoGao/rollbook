@@ -373,7 +373,12 @@ func TestToolsAndREST(t *testing.T) {
 	if status != 403 {
 		t.Fatal(status)
 	}
-	status, _ = request("PATCH", "/api/assets/service:overleaf", keys[auth.Write], map[string]any{"rev": 1, "patch": map[string]any{}, "reason": "test"})
+	// 单独运行 monitor 子测试时，其他写入子测试不会执行。独立生成一个过期版本。
+	add("service:revision", "service", "版本核对", map[string]any{"host_id": "host:overleaf"})
+	if _, err := e.Catalog.MarkVerified(ctx, user, "service:revision", 1, "核对版本", "web"); err != nil {
+		t.Fatal(err)
+	}
+	status, _ = request("PATCH", "/api/assets/service:revision", keys[auth.Write], map[string]any{"rev": 1, "patch": map[string]any{}, "reason": "test"})
 	if status != 409 {
 		t.Fatal(status)
 	}
