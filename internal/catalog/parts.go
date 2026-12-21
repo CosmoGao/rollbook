@@ -44,13 +44,18 @@ type PartData struct {
 }
 
 type Part struct {
-	ID         string   `json:"id"`
-	Rev        int64    `json:"rev"`
-	Data       PartData `json:"part"`
-	PurchaseID string   `json:"purchase_id"`
-	Purchase   Purchase `json:"purchase"`
-	Quantity   int      `json:"quantity"`
-	Expires    string   `json:"expires,omitempty"`
+	HostID     string     `json:"host_id,omitempty"`
+	HostName   string     `json:"host_name,omitempty"`
+	HostRev    int64      `json:"host_rev,omitempty"`
+	Slot       string     `json:"slot,omitempty"`
+	History    []PartMove `json:"history,omitempty"`
+	ID         string     `json:"id"`
+	Rev        int64      `json:"rev"`
+	Data       PartData   `json:"part"`
+	PurchaseID string     `json:"purchase_id"`
+	Purchase   Purchase   `json:"purchase"`
+	Quantity   int        `json:"quantity"`
+	Expires    string     `json:"expires,omitempty"`
 }
 
 type PartChange struct {
@@ -130,8 +135,8 @@ func (d PartData) validate() error {
 	if !ok {
 		return invalidField("category", "字段值不符合模型约束", "hdd / ssd / memory / psu / motherboard / cpu / other")
 	}
-	if !slices.Contains([]string{"idle", "repair", "retired"}, d.State) {
-		return invalidField("state", "字段值不符合模型约束", "idle / repair / retired")
+	if !slices.Contains([]string{"idle", "repair", "retired", "installed"}, d.State) {
+		return invalidField("state", "字段值不符合模型约束", "idle / repair / retired / installed")
 	}
 	if !validDay(d.ReplaceOn) {
 		return invalidField("replace_on", "日期无效", "YYYY-MM-DD")
@@ -202,12 +207,15 @@ func purchaseFor(id string) string {
 	return "purchase:" + code
 }
 
-const partSelect = `SELECT p.id,p.rev,p.data_json,b.id,b.quantity,b.data_json FROM parts p JOIN purchases b ON p.purchase_id=b.id`
+const partSelect = `SELECT p.id,p.rev,p.data_json,b.id,b.quantity,b.data_json,
+ coalesce(m.host_id,''),coalesce(o.name,''),coalesce(o.rev,0),coalesce(m.slot,'')
+ FROM parts p JOIN purchases b ON p.purchase_id=b.id
+ LEFT JOIN part_moves m ON m.part_id=p.id AND m.removed_at IS NULL LEFT JOIN objects o ON m.host_id=o.id`
 
 func scanPart(row interface{ Scan(...any) error }) (Part, error) {
 	var p Part
 	var data, buy []byte
-	if err := row.Scan(&p.ID, &p.Rev, &data, &p.PurchaseID, &p.Quantity, &buy); err != nil {
+	if err := row.Scan(&p.ID, &p.Rev, &data, &p.PurchaseID, &p.Quantity, &buy, &p.HostID, &p.HostName, &p.HostRev, &p.Slot); err != nil {
 		return p, err
 	}
 	if err := decodePartJSON(data, &p.Data); err != nil {
@@ -215,6 +223,9 @@ func scanPart(row interface{ Scan(...any) error }) (Part, error) {
 	}
 	if err := decodePartJSON(buy, &p.Purchase); err != nil {
 		return p, err
+	}
+	if (p.Data.State == "installed") != (p.HostID != "") {
+		return p, ErrInvalid
 	}
 	err := p.validate()
 	return p, err
@@ -236,7 +247,10 @@ func ValidateParts(ctx context.Context, tx *sql.Tx) error {
 	if bad != 0 {
 		return ErrInvalid
 	}
-	return validatePartRows(ctx, tx, partSelect)
+	if err := validatePartRows(ctx, tx, partSelect); err != nil {
+		return err
+	}
+	return validateMoves(ctx, tx)
 }
 
 func validatePartRows(ctx context.Context, tx *sql.Tx, stmt string, args ...any) error {
@@ -294,7 +308,7 @@ func partMatcher(term string) func(Part) bool {
 	return func(item Part) bool {
 		d := item.Data
 		if term == "" || contains(item.ID) || contains(item.PurchaseID) || contains(d.Brand+" "+d.Model) ||
-			contains(d.Serial) || contains(d.Storage) || contains(d.Category) {
+			contains(item.HostName) || contains(item.Slot) || contains(item.HostID) || contains(d.Serial) || contains(d.Storage) || contains(d.Category) {
 			return true
 		}
 		for k, v := range d.Specs {
@@ -307,11 +321,20 @@ func partMatcher(term string) func(Part) bool {
 }
 
 func (q Query) Parts(ctx context.Context, p auth.Principal, id, category, state, term string) (PartList, error) {
+	return q.PartsAt(ctx, p, id, category, state, term, "")
+}
+
+func (q Query) PartsAt(ctx context.Context, p auth.Principal, id, category, state, term, hostID string) (PartList, error) {
 	result := PartList{Items: []Part{}, Totals: map[string]string{}}
 	if err := auth.Authorize(p, auth.View, ""); err != nil {
 		return result, err
 	}
-	rows, err := q.Service.Store.DB.QueryContext(ctx, partSelect+` WHERE (?='' OR p.id=?) AND (?='' OR json_extract(p.data_json,'$.category')=?) AND (?='' OR json_extract(p.data_json,'$.state')=?) ORDER BY b.rowid DESC,p.id`, id, id, category, category, state, state)
+	tx, err := q.Service.Store.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return result, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, partSelect+` WHERE (?='' OR p.id=?) AND (?='' OR json_extract(p.data_json,'$.category')=?) AND (?='' OR json_extract(p.data_json,'$.state')=?) AND (?='' OR m.host_id=?) ORDER BY b.rowid DESC,p.id`, id, id, category, category, state, state, hostID, hostID)
 	if err != nil {
 		return result, err
 	}
@@ -346,7 +369,16 @@ func (q Query) Parts(ctx context.Context, p auth.Principal, id, category, state,
 	for code, value := range totals {
 		result.Totals[code] = value.FloatString(2)
 	}
-	return result, rows.Err()
+	if err = rows.Err(); err != nil {
+		return result, err
+	}
+	if id != "" && len(result.Items) == 1 {
+		result.Items[0].History, err = partHistory(ctx, tx, id)
+		if err != nil {
+			return result, err
+		}
+	}
+	return result, tx.Commit()
 }
 
 // SavePart 创建时先分配整套编号，提议只保留首件编号，审批按相同规则展开。
@@ -374,7 +406,7 @@ func (s Service) SavePart(ctx context.Context, p auth.Principal, id string, rev 
 	}
 	defer tx.Rollback()
 	pending := op == auth.ProposeChange
-	item, change, err := applyPart(ctx, tx, id, rev, raw, pending)
+	item, change, err := applyPart(ctx, tx, id, rev, raw, pending, reason)
 	if err != nil {
 		return nil, err
 	}
@@ -395,7 +427,7 @@ func (s Service) SavePart(ctx context.Context, p auth.Principal, id string, rev 
 	return item, nil
 }
 
-func applyPart(ctx context.Context, tx *sql.Tx, id string, rev int64, raw []byte, preview bool) (Part, PartChange, error) {
+func applyPart(ctx context.Context, tx *sql.Tx, id string, rev int64, raw []byte, preview bool, reason string) (Part, PartChange, error) {
 	var change PartChange
 	var item Part
 	if !partPattern.MatchString(id) || rev < 0 {
@@ -432,6 +464,19 @@ func applyPart(ctx context.Context, tx *sql.Tx, id string, rev int64, raw []byte
 			return item, change, ErrConflict
 		}
 	}
+	before := item
+	if change.Part.State == "installed" || before.Data.State == "installed" {
+		if before.Data.State != "installed" || change.Part.State != "installed" || change.Part.Storage != "" || change.Part.Category != before.Data.Category {
+			return item, change, invalidField("state", "请通过装拆操作变更已装配件，变更类别前需先拆下", "")
+		}
+	}
+	moved := rev > 0 && (change.Part.State != before.Data.State || change.Part.Storage != before.Data.Storage)
+	dest := Destination{State: change.Part.State, Storage: change.Part.Storage}
+	if moved {
+		if err := checkTransition(before.Data, dest); err != nil {
+			return item, change, err
+		}
+	}
 	item.Data = change.Part
 	purchaseChanged := change.Purchase != nil && *change.Purchase != item.Purchase
 	if change.Purchase != nil {
@@ -446,6 +491,15 @@ func applyPart(ctx context.Context, tx *sql.Tx, id string, rev int64, raw []byte
 	data, _ := json.Marshal(item.Data)
 	buy, _ := json.Marshal(item.Purchase)
 	item.Rev++
+	if moved {
+		now := time.Now().UTC().Format(time.RFC3339Nano)
+		if err := closeMove(ctx, tx, id, now); err != nil {
+			return item, change, err
+		}
+		if err := recordMove(ctx, tx, before, dest, "", reason, now); err != nil {
+			return item, change, err
+		}
+	}
 	if rev == 0 {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO purchases(id,quantity,data_json) VALUES(?,?,?)", item.PurchaseID, item.Quantity, string(buy)); err != nil {
 			return item, change, err

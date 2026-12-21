@@ -20,7 +20,7 @@ func TestMigrationAndSQLiteFeatures(t *testing.T) {
 		if err := database.QueryRow("SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil {
 			t.Fatal(err)
 		}
-		if count != 19 {
+		if count != 20 {
 			t.Fatalf("migration count = %d", count)
 		}
 		var mode string
@@ -186,9 +186,11 @@ func TestUpgradeV15PreservesUserKeyAndSession(t *testing.T) {
 	}
 }
 
-func TestV18ToPartsPreservesAuditAndIndexes(t *testing.T) {
+// 用当时版本的迁移建库并写入旧数据，重新打开时走正式升级路径。
+func upgradeFixture(t *testing.T, version int, seed string) *sql.DB {
+	t.Helper()
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "v18.db")
+	path := filepath.Join(t.TempDir(), fmt.Sprintf("v%d.db", version))
 	d, err := sql.Open("sqlite", path)
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +200,7 @@ func TestV18ToPartsPreservesAuditAndIndexes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, file := range entries {
-		if i >= 18 {
+		if i >= version {
 			break
 		}
 		source, err := migrations.ReadFile("migrations/" + file.Name())
@@ -212,11 +214,7 @@ func TestV18ToPartsPreservesAuditAndIndexes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err = d.Exec(`INSERT INTO objects(id,type,name,created_at,created_by,updated_at,updated_by) VALUES
- ('location:old','location','旧站点','now','owner','now','owner'),('host:old','host','旧设备','now','owner','now','owner'),('change:old','change','建档','now','owner','now','owner');
- INSERT INTO locations(id,kind) VALUES('location:old','站点');
- INSERT INTO hosts(id,kind,location_id) VALUES('host:old','NAS','location:old');
- INSERT INTO changes(id,object_type,object_id,action,diff_json,actor,via,reason,state) VALUES('change:old','host','host:old','create','{}','owner','rest','旧库建档','已生效');`); err != nil {
+	if _, err = d.Exec(seed); err != nil {
 		t.Fatal(err)
 	}
 	if err = d.Close(); err != nil {
@@ -226,7 +224,16 @@ func TestV18ToPartsPreservesAuditAndIndexes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.Close()
+	t.Cleanup(func() { d.Close() })
+	return d
+}
+
+func TestV18ToPartsPreservesAuditAndIndexes(t *testing.T) {
+	d := upgradeFixture(t, 18, `INSERT INTO objects(id,type,name,created_at,created_by,updated_at,updated_by) VALUES
+ ('location:old','location','旧站点','now','owner','now','owner'),('host:old','host','旧设备','now','owner','now','owner'),('change:old','change','建档','now','owner','now','owner');
+ INSERT INTO locations(id,kind) VALUES('location:old','站点');
+ INSERT INTO hosts(id,kind,location_id) VALUES('host:old','NAS','location:old');
+ INSERT INTO changes(id,object_type,object_id,action,diff_json,actor,via,reason,state) VALUES('change:old','host','host:old','create','{}','owner','rest','旧库建档','已生效');`)
 	for query, want := range map[string]int{
 		"SELECT count(*) FROM parts":     0,
 		"SELECT count(*) FROM purchases": 0,
@@ -236,8 +243,19 @@ func TestV18ToPartsPreservesAuditAndIndexes(t *testing.T) {
 		"PRAGMA foreign_keys":                           1,
 	} {
 		var got int
-		if err = d.QueryRow(query).Scan(&got); err != nil || got != want {
+		if err := d.QueryRow(query).Scan(&got); err != nil || got != want {
 			t.Fatal(query, got, err)
 		}
+	}
+}
+
+func TestV19ToMovesPreservesStock(t *testing.T) {
+	d := upgradeFixture(t, 19, `
+ INSERT INTO purchases VALUES('purchase:012345abcdef',1,'{}');
+ INSERT INTO parts VALUES ('part:012345abcdef-01','purchase:012345abcdef',7,'{"state":"idle","category":"hdd"}');`)
+	var count int
+	if err := d.QueryRow(`SELECT count(*) FROM parts p JOIN purchases b ON p.purchase_id=b.id WHERE p.rev=7 AND p.data_json->>'state'='idle'
+ AND NOT EXISTS(SELECT 1 FROM part_moves) AND NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check)`).Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
 	}
 }

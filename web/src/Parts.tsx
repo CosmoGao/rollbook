@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { MoveDialog, MovementHistory, type Movement } from './PartMoves';
 import { Button } from './components/ui/button';
 import { Badge } from './components/ui/badge';
 import { CopyButton } from './components/ui/copy-button';
@@ -9,6 +10,7 @@ import { openConfirm } from './components/ui/dialog-service';
 import { showToast } from './components/ui/toast';
 import { queryClient } from './lib/query-client';
 import { categories, states, specs, partLabel, partValue } from './part-fields';
+import { confirmPartDiscard } from './part-dialog';
 
 type API = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Data = {
@@ -25,7 +27,12 @@ type Data = {
   replace_reason?: string;
 };
 type Purchase = { date?: string; amount?: string; currency?: string };
-type Part = {
+export type Part = {
+  host_id?: string;
+  host_name?: string;
+  host_rev?: number;
+  slot?: string;
+  history?: Movement[];
   id: string;
   rev: number;
   purchase_id: string;
@@ -62,7 +69,8 @@ function summary(data: Data, en: boolean) {
     .join(' · ');
 }
 
-export function PartsHeading({ api, en }: Props) {
+type OpenHost = { onOpen: (id: string, type: string) => void };
+export function PartsHeading({ api, en, onOpen }: Props & OpenHost) {
   const [create, setCreate] = useState(false);
   return (
     <div className="hero page-heading">
@@ -75,12 +83,12 @@ export function PartsHeading({ api, en }: Props) {
       <Button type="button" onClick={() => setCreate(true)}>
         {en ? 'New part' : '新建配件'}
       </Button>
-      {create && <PartDialog api={api} en={en} id="" close={() => setCreate(false)} />}
+      {create && <PartDialog onOpen={onOpen} api={api} en={en} id="" close={() => setCreate(false)} />}
     </div>
   );
 }
 
-export function Parts({ api, en }: Props) {
+export function Parts({ api, en, onOpen }: Props & OpenHost) {
   const [filter, setFilter] = useState(empty);
   const [query, setQuery] = useState(empty);
   const [page, setPage] = useState(1);
@@ -104,8 +112,8 @@ export function Parts({ api, en }: Props) {
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const current = Math.min(page, pages);
   const headers = en
-    ? ['Part / ID', 'Condition', 'Specifications', 'Storage', 'Warranty ends']
-    : ['配件 / 编号', '实物状态', '规格', '存放位置', '保修截止'];
+    ? ['Part / ID', 'Condition', 'Specifications', 'Location', 'Warranty ends']
+    : ['配件 / 编号', '实物状态', '规格', '当前位置', '保修截止'];
   const totals = Object.entries(list.data?.totals || {})
     .map(([currency, v]) => currency + ' ' + v)
     .join(' · ');
@@ -135,7 +143,7 @@ export function Parts({ api, en }: Props) {
             <option value="">
               {en ? 'All ' + (k === 'category' ? 'categories' : 'conditions') : '全部' + partLabel(k, en)}
             </option>
-            {(k === 'category' ? categories : states).map((v) => (
+            {(k === 'category' ? categories : [...states, 'installed']).map((v) => (
               <option key={v} value={v}>
                 {partLabel(v, en)}
               </option>
@@ -197,7 +205,7 @@ export function Parts({ api, en }: Props) {
                     </span>
                   </td>
                   <td className="asset-site-cell" data-label={headers[3]}>
-                    {item.part.storage || '—'}
+                    {[item.host_name, item.slot, item.part.storage].filter(Boolean).join(' · ') || '—'}
                   </td>
                   <td className="asset-ip-cell" data-label={headers[4]}>
                     {item.expires || (en ? 'Unknown' : '未知')}
@@ -256,23 +264,26 @@ export function Parts({ api, en }: Props) {
           )}
         </section>
       )}
-      {selected && <PartDialog api={api} en={en} id={selected} close={() => setSelected('')} />}
+      {selected && (
+        <PartDialog onOpen={onOpen} api={api} en={en} id={selected} close={() => setSelected('')} />
+      )}
     </>
   );
 }
 
-function PartDialog({ api, en, id, close }: Props & { id: string; close: () => void }) {
+function PartDialog({ api, en, id, close, onOpen }: Props & OpenHost & { id: string; close: () => void }) {
   const [editing, setEditing] = useState(!id);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState<Part>();
+  const [current, setCurrent] = useState(id);
+  const [moving, setMoving] = useState<Part>();
   const detail = useQuery({
-    queryKey: ['parts', 'one', id],
-    queryFn: () => api<List>('/api/parts?id=' + encodeURIComponent(id)),
-    enabled: !!id,
-    refetchOnWindowFocus: !editing,
+    queryKey: ['parts', 'one', current],
+    queryFn: () => api<List>('/api/parts?id=' + encodeURIComponent(current)),
+    enabled: !!current,
+    refetchOnWindowFocus: !editing && !moving,
   });
-  const item = saved || detail.data?.items[0];
+  const item = detail.data?.items[0];
   const [original, setOriginal] = useState<Part>();
   const title = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
@@ -284,28 +295,11 @@ function PartDialog({ api, en, id, close }: Props & { id: string; close: () => v
   const dismiss = async () => {
     if (busy || confirming.current) return;
     if (dirty) {
-      // 确认框会临时接管焦点，继续编辑时保留原控件和选区。
-      const field = document.activeElement;
-      const input = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field : null;
-      const start = input?.selectionStart;
-      const end = input?.selectionEnd;
-      const direction = input?.selectionDirection;
       // 内层对话框接管键盘前，连续按 Esc 也只请求一次确认。
       confirming.current = true;
-      const discard = await openConfirm({
-        title: en ? 'Discard unsaved changes?' : '放弃未保存的修改？',
-        confirmLabel: en ? 'Discard' : '放弃修改',
-        cancelLabel: en ? 'Keep editing' : '继续编辑',
-      });
+      const discard = await confirmPartDiscard(en);
       confirming.current = false;
-      if (!discard) {
-        if (!(field instanceof HTMLElement) || !field.isConnected) return;
-        field.focus();
-        if (start != null && end != null) {
-          input?.setSelectionRange(start, end, direction ?? undefined);
-        }
-        return;
-      }
+      if (!discard) return;
     }
     if (editing && item) {
       setEditing(false);
@@ -316,7 +310,8 @@ function PartDialog({ api, en, id, close }: Props & { id: string; close: () => v
     close();
   };
   const success = (next: Part) => {
-    setSaved(next);
+    setCurrent(next.id);
+    queryClient.setQueryData(['parts', 'one', next.id], { items: [next] });
     history.replaceState({}, '', partURL + '&id=' + encodeURIComponent(next.id));
     setEditing(false);
     setDirty(false);
@@ -382,6 +377,8 @@ function PartDialog({ api, en, id, close }: Props & { id: string; close: () => v
             <PartDetails
               item={item}
               en={en}
+              onOpen={onOpen}
+              move={() => setMoving(item)}
               edit={() => {
                 setOriginal(item);
                 setEditing(true);
@@ -397,13 +394,29 @@ function PartDialog({ api, en, id, close }: Props & { id: string; close: () => v
               </Button>
             </div>
           )}
+          {moving && (
+            <MoveDialog
+              api={api}
+              en={en}
+              mode="unit"
+              items={[moving]}
+              close={() => setMoving(undefined)}
+              saved={() => title.current?.focus()}
+            />
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
 
-function PartDetails({ item, en, edit }: { item: Part; en: boolean; edit: () => void }) {
+function PartDetails({
+  item,
+  en,
+  edit,
+  move,
+  onOpen,
+}: OpenHost & { item: Part; en: boolean; edit: () => void; move: () => void }) {
   const d = item.part;
   const buy = item.purchase;
   const group = (title: string, fields: Record<string, unknown>) => (
@@ -427,10 +440,26 @@ function PartDetails({ item, en, edit }: { item: Part; en: boolean; edit: () => 
           <State en={en} value={d.state} />
           <CopyButton en={en} value={item.id} label={en ? 'Copy ID' : '复制编号'} />
         </div>
+        {item.host_id && (
+          <div className="parts-line">
+            {en ? 'Installed on' : '所在设备'}
+            <Button type="button" variant="link" onClick={() => onOpen(item.host_id!, 'host')}>
+              {item.host_name}
+            </Button>
+            <span className="mono">{item.slot || (en ? 'No slot' : '未填槽位')}</span>
+          </div>
+        )}
+        {item.host_id && d.category === 'motherboard' && (
+          <p className="muted">
+            {en
+              ? 'Open the device to replace this board and check all slots.'
+              : '请进入所在设备更换主板并核对其余配件。'}
+          </p>
+        )}
         {group(en ? 'Unit' : '实物信息', {
           category: d.category,
           serial: d.serial,
-          storage: d.storage,
+          ...(!item.host_id ? { storage: d.storage } : {}),
           rev: item.rev,
         })}
         {group(
@@ -454,6 +483,7 @@ function PartDetails({ item, en, edit }: { item: Part; en: boolean; edit: () => 
           replace_on: d.replace_on,
           replace_reason: d.replace_reason,
         })}
+        <MovementHistory item={item} en={en} />
       </div>
       <div className="modal-actions">
         <Dialog.Close asChild>
@@ -461,6 +491,11 @@ function PartDetails({ item, en, edit }: { item: Part; en: boolean; edit: () => 
             {en ? 'Back' : '返回列表'}
           </Button>
         </Dialog.Close>
+        {d.state !== 'retired' && !(item.host_id && d.category === 'motherboard') && (
+          <Button type="button" variant="outline" onClick={move}>
+            {en ? 'Move parts' : '装拆与流转'}
+          </Button>
+        )}
         <Button type="button" onClick={edit}>
           {en ? 'Edit' : '编辑配件'}
         </Button>
@@ -520,11 +555,25 @@ function PartForm({ api, en, original, onDirty, busy, setBusy, cancel, success }
       );
     const part = {
       category,
-      state: value('state'),
+      state: value('state') || original?.part.state,
+      storage: original?.part.state === 'retired' ? original.part.storage : undefined,
       ...fields(['brand', 'model', 'serial', 'storage', 'warranty_until', 'replace_on', 'replace_reason']),
       warranty_months: Number(value('warranty_months')),
       specs: fields(specs[category]),
     };
+    if (part.state === 'retired' && original?.part.state !== 'retired') {
+      const ok = await openConfirm({
+        title: en ? 'Permanently retire these parts?' : '确认永久退役？',
+        target: original?.id || quantity + (en ? ' units' : ' 件'),
+        consequence: en
+          ? 'Retired parts cannot return to stock or be installed.'
+          : '退役件无法返库或重新装机。',
+        confirmLabel: en ? 'Retire' : '确认退役',
+        cancelLabel: en ? 'Cancel' : '取消',
+        destructive: true,
+      });
+      if (!ok) return;
+    }
     setError('');
     setBusy(true);
     try {
@@ -551,6 +600,19 @@ function PartForm({ api, en, original, onDirty, busy, setBusy, cancel, success }
     }
   };
   const input = (key: string) => {
+    if (
+      original &&
+      ((original.host_id && ['category', 'state', 'storage'].includes(key)) ||
+        (original.part.state === 'retired' && ['state', 'storage'].includes(key)))
+    ) {
+      if (original.host_id && key === 'storage') return null;
+      return (
+        <div key={key}>
+          <span className="muted">{partLabel(key, en)}</span>
+          <div>{partValue(key, initial[key], en)}</div>
+        </div>
+      );
+    }
     const required = ['category', 'state', 'reason', 'quantity'].includes(key);
     const attrs = {
       name: key,

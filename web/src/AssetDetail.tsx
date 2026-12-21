@@ -4,6 +4,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { MoreHorizontal } from 'lucide-react';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import { HostParts } from './PartMoves';
 import { Button } from './components/ui/button';
 import { Badge, StatusBadge } from './components/ui/badge';
 import { CopyButton } from './components/ui/copy-button';
@@ -578,7 +579,7 @@ function Detail(props: Props) {
   );
 
   const statusValue = object.status || '在用';
-  const statusText = enumLabel('status', statusValue);
+  const statusText = object.retired_at ? (en ? 'Retired' : '已退役') : enumLabel('status', statusValue);
 
   return (
     <>
@@ -708,7 +709,7 @@ function Detail(props: Props) {
               >
                 {t('加笔记')}
               </button>
-              {object.type === 'host' && (
+              {object.type === 'host' && !object.retired_at && (
                 <button
                   type="button"
                   role="menuitem"
@@ -932,6 +933,9 @@ function Detail(props: Props) {
             {t('在拓扑中聚焦')}
           </Button>
         </div>
+      )}
+      {object.type === 'host' && (
+        <HostParts api={api} en={en} host={object} items={detail?.parts || []} open={open} refresh={refresh} />
       )}
       <details className="audit-details">
         <summary>{t('基本字段与审计信息')}</summary>

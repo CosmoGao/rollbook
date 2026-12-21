@@ -43,6 +43,17 @@
 - **保修**。`Warranty.Expiry` 单独接收起算日，日期使用 `YYYY-MM-DD`。有明确截止日则直接采用，否则采购日加 1–1200 个自然月，目标月没有同日时取月末（2024-02-29 加 12 个月得到 2025-02-28）。缺采购日或期限为零、缺省时，推算结果未知。过保不改变状态。采购与保修类型可复用。
 - **备份**。两张表同时进入清册和完整 YAML v1。两表都缺省时按旧备份处理，恢复预览列出将被删除的配件和采购。恢复按同一校验检查规格、日期、金额、编号和成员数量，再检查外键。通用 merge 导入不接受这两类数据。
 
+### 装拆与整机退役
+
+迁移 `020_part_moves.sql` 增加两张 STRICT 表。每次流转在 `part_moves` 追加一行，记录实物修订号、UTC 时间、原因、流转前状态及存放位置、流转后的状态和去向。装机时另存设备 ID、当时的名称和槽位。按实物修订号排序，上一行的装机信息即本次的来源，当前设备名按 ID 实时查。改名不改历史。旧件首次流转前没有装机记录。
+
+- 每件只有一条 `removed_at IS NULL` 的最新记录，未发生过流转的库存件可无记录。仅 `installed` 有设备引用。两个局部唯一索引分别保护单件当前位置及同设备非空槽位。写入去除槽位首尾空白，SQLite 以 `lower(trim(slot))` 比较，空槽位允许并存。安装关系不生成依赖边。搜索从当前设备解析站点，存放位置为位置 ID 时沿位置树解析。
+- `move_parts` 接受一批逐件目标状态。每件只出现一次，同时核对所有涉及设备的 `host_revs`。先关闭本批旧记录，再写新记录，允许原子交换槽位。成功后每件及每台涉及设备的 `rev` 各加一，任一冲突整批回滚。一个批次一条审计，按其中任一配件或设备可查。提议在保存点内试跑并回滚，网页批准时重验。单件普通编辑不能进入或退出装机状态，变更库存状态或位置也留历史。送修件先返库，退役件不可复用。
+- 只允许装入在用实体设备。移走主板时必须提交原设备所有已装配件的去向，向已有主板的设备加装新板也要逐件核对。沿用件显式填回该主机 ID，并重新确认可选槽位。保留主机编号、IP、服务和依赖。
+- 临时停用沿用预览、快照和按版本恢复。永久退役用 `retire_host`，逐件移出后将主机置为停用，写入 `host_retirements`。退役不会自动释放 IP、停用服务或报废配件。需要联动时先做停用预览并执行停用。退役设备无法恢复或重新装机。API Key 提交的整机退役必须由网页批准。
+- 设备与实物外键限制删除。待审流转尚无历史行，直接删除、提议删除及批准删除时均检查待审 `move_parts` 的 `host_revs`，防止同编号重建设备承接旧提议。驳回后解除该提议的引用。普通更新、审批与合并导入均不得把有装拆历史的设备改成实例或恢复已退役设备。
+- 两张新表随清册与完整 YAML v1 导出，旧备份同时缺省两表时补空。恢复预览单列退役记录的增删。两份清册均有同一设备时，退役标记变化计为修改设备一次。恢复重验设备类别、退役状态、历史连续性、实物状态与当前位置，再校验外键。
+
 ## 身份、权限与审计
 
 网页用用户登录、HttpOnly/Secure/SameSite Cookie 与 CSRF token；首次启动通过本机一次性初始化流程设置管理员密码，不接受网络默认密码。REST、MCP 和 CLI 使用 `Authorization: Bearer <key>`。key 用系统安全随机数生成，生成时仅显示一次，数据库只保存带服务端 pepper 的 HMAC-SHA256 摘要；固定时间比较，按摘要索引查询，每次请求重新读取级别、到期和吊销状态，吊销立即生效。pepper 是运行环境配置，不能提交；备份恢复到新环境时需保留该配置，否则旧 key 失效。日志不记录 Bearer 值。
@@ -65,12 +76,13 @@ CLI `import` 使用 Bearer key 提交整库导入提议并校验文件，真正�
 
 | MCP 工具 | REST | 说明 |
 | --- | --- | --- |
-| `list_parts` | `GET /api/parts` | 可组合 `id`、`category`、`state` 和 `q`，返回 `items`、分币种 `totals` 和 `unknown_purchases` |
+| `list_parts` | `GET /api/parts` | 用 `host_id` 查已装配件，指定 `id` 返回单件历史。可组合 `id`、`category`、`state` 和 `q`，返回 `items`、分币种 `totals` 和 `unknown_purchases` |
 | `save_part` | `POST /api/parts` | 与 CLI `rollbook save-part @request.json` 共用[请求格式](../skills/rollbook/SKILL.md#硬件配件) |
+| `move_parts` | `POST /api/parts/moves` | 与 CLI `rollbook move-parts @request.json` 共用[流转请求](../skills/rollbook/SKILL.md#装拆与移装) |
 | `search` | `GET /api/search?q=` | IP、域名、端口、名称、别名 |
 | `get_asset` | `GET /api/assets/{id}` | 通用对象及关系 |
 | `get_service` | `GET /api/services/{id-or-name}` | 宿主 IP、端口、入口、版本 |
-| `list_by_host` | `GET /api/hosts/{id}/inventory` | 主机及其服务 |
+| `list_by_host` | `GET /api/hosts/{id}/inventory` | 主机、服务、IP 与已装配件编号 |
 | `list_by_network` | `GET /api/networks/{id}/inventory` | 网段 IP、设备、路由器 |
 | `get_site` | `GET /api/sites/{id-or-name}` | 站点树、接入、网段 |
 | `topology` | `GET /api/services/{id}/topology?depth=2` | 服务中心最多两层 |

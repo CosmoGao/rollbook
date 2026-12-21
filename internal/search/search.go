@@ -12,6 +12,7 @@ import (
 )
 
 type Result struct {
+	RetiredAt string `json:"retired_at,omitempty"`
 	Summary
 	ID         string   `json:"id"`
 	Type       string   `json:"type"`
@@ -154,7 +155,8 @@ func matchRank(r Result, q string) int {
 func (s Store) enrich(ctx context.Context, id string) (Result, error) {
 	r := Result{ID: id}
 	var aliasesJSON string
-	e := s.DB.QueryRowContext(ctx, `SELECT type,name,status,aliases_json FROM objects WHERE id=?`, id).Scan(&r.Type, &r.Name, &r.Status, &aliasesJSON)
+	e := s.DB.QueryRowContext(ctx, `SELECT type,name,status,aliases_json,coalesce((SELECT retired_at FROM host_retirements WHERE id=objects.id),'')
+ FROM objects WHERE id=?`, id).Scan(&r.Type, &r.Name, &r.Status, &aliasesJSON, &r.RetiredAt)
 	if e != nil {
 		return r, e
 	}
@@ -309,6 +311,7 @@ func (s Store) GetSite(ctx context.Context, idOrName string) (Site, error) {
 }
 
 type Inventory struct {
+	Parts     []string          `json:"parts,omitempty"`
 	ID        string            `json:"id"`
 	Hosts     []string          `json:"hosts,omitempty"`
 	Services  []string          `json:"services,omitempty"`
@@ -319,6 +322,9 @@ type Inventory struct {
 
 func (s Store) ByHost(ctx context.Context, id string) (Inventory, error) {
 	inv := Inventory{ID: id}
+	if e := s.collect(ctx, `SELECT part_id FROM part_moves WHERE host_id=? AND removed_at IS NULL ORDER BY slot,part_id`, id, &inv.Parts); e != nil {
+		return inv, e
+	}
 	if e := s.collect(ctx, `SELECT id FROM services WHERE host_id=?`, id, &inv.Services); e != nil {
 		return inv, e
 	}

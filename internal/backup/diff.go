@@ -37,7 +37,7 @@ func (s Service) RestorePreview(ctx context.Context, target File) (Preview, stri
 	p := Preview{Kind: target.Kind, Counts: map[string]int{}, Differences: map[string]DifferenceCount{}, ObjectDifferences: map[string]DifferenceCount{}, Objects: []ObjectPreview{}, LostChanges: []ChangePreview{}}
 	oldObjects := previewObjects(current)
 	newObjects := previewObjects(target)
-	actions := map[string]string{}
+	changed := map[string]bool{}
 	names, _ := tables(target.Kind)
 	for _, name := range names {
 		before := indexRows(current.Tables[name])
@@ -46,35 +46,36 @@ func (s Service) RestorePreview(ctx context.Context, target File) (Preview, stri
 		p.Counts[name] = len(target.Tables[name])
 		for id, row := range after {
 			old, exists := before[id]
-			action := ""
 			if !exists {
 				counts.Added++
-				action = "add"
 			} else if !sameRow(old, row) {
 				counts.Modified++
-				action = "modify"
+			} else {
+				continue
 			}
-			if action != "" && (oldObjects[id] != nil || newObjects[id] != nil) {
-				actions[id] = action
-			}
+			changed[id] = true
 		}
 		for id := range before {
 			if _, exists := after[id]; !exists {
 				counts.Deleted++
-				if oldObjects[id] != nil || newObjects[id] != nil {
-					actions[id] = "delete"
-				}
+				changed[id] = true
 			}
 		}
 		p.Differences[name] = counts
 	}
-	for id, action := range actions {
+	// 附属表可与主对象共用编号。增删退役标记只说明设备有变化，
+	// 对象本身的增删以两份清册中是否存在该编号为准。
+	for id := range changed {
 		row := newObjects[id]
-		if action == "delete" {
-			row = oldObjects[id]
-		}
+		action := "modify"
 		if row == nil {
-			continue
+			row = oldObjects[id]
+			if row == nil {
+				continue
+			}
+			action = "delete"
+		} else if oldObjects[id] == nil {
+			action = "add"
 		}
 		typ := fmt.Sprint(row["type"])
 		p.Objects = append(p.Objects, ObjectPreview{ID: id, Type: typ, Action: action})

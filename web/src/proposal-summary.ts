@@ -178,6 +178,11 @@ const display = (value: unknown, en: boolean): string => {
 export function proposalTitle(item: Proposal, en = false) {
   const fields = item.fields || {};
   const diff = parse(fields.diff_json);
+  if (fields.action === 'move_parts') {
+    return diff.retire_host
+      ? (en ? 'Retire device ' : '整机退役 ') + diff.retire_host
+      : (en ? 'Move parts' : '装拆与流转') + ' · ' + (diff.moves?.length || 0);
+  }
   if (fields.action === 'save_part') {
     const verb = fields.base_rev ? (en ? 'Update part' : '修改配件') : en ? 'Register parts' : '登记配件';
     return [verb, diff.part?.model, fields.object_id].filter(Boolean).join(' ');
@@ -203,6 +208,19 @@ export function proposalDiffItems(item: Proposal, en = false): ProposalDiffItem[
   const fields = item.fields || {};
   const diff = parse(fields.diff_json);
   const base = fields.base_object || {};
+  if (fields.action === 'move_parts') {
+    const point = (p: Record<string, any>) =>
+      [partLabel(p.state, en), p.host_id, p.slot, p.storage].filter(Boolean).join(' · ') || '—';
+    return (Array.isArray(diff.moves) ? diff.moves : []).map((m) => ({
+      key: m.id,
+      label: m.id,
+      kind: 'update',
+      oldValue: point({ ...base[m.id]?.part, host_id: base[m.id]?.host_id, slot: base[m.id]?.slot }),
+      newValue: point(m),
+      mono: false,
+      conflict: !!fields.conflicts?.length,
+    }));
+  }
   const conflictSet = new Set<string>(Array.isArray(fields.conflicts) ? fields.conflicts.map(String) : []);
 
   if (fields.action === 'save_part') {

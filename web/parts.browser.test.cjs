@@ -220,8 +220,8 @@ test('硬件配件真实服务：键盘建档、套装分件、提议审批与�
         () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       );
     };
-    const confirmDiscard = async (action) => {
-      await waitForActiveDialog('.part-dialog');
+    const confirmDiscard = async (action, selector = '.part-dialog') => {
+      await waitForActiveDialog(selector);
       await page.keyboard.press('Escape');
       await waitForActiveDialog('.confirm-dialog');
       if (action === 'Escape') await page.keyboard.press('Escape');
@@ -368,9 +368,13 @@ test('硬件配件真实服务：键盘建档、套装分件、提议审批与�
         assert.match(await list.getByRole('status').innerText(), /1 件.*CNY 4\.00/);
       }
     });
+    await page.evaluate(() => localStorage.setItem('rollbook.language', 'zh-CN'));
+    await t.test('装拆、移装审批、换板重核及整机退役', async (t) => {
+      await require('./part-moves.cjs')({ t, page, base, headers, post, button, cli, shot, tabTo, confirmDiscard });
+    });
     await page.evaluate(() => localStorage.setItem('rollbook.language', 'en'));
     await page.goto(base + '/assets?tab=parts&id=' + encodeURIComponent(ids[1]));
-    await page.locator('.parts-detail').getByText('In repair').waitFor();
+    await page.locator('.parts-detail').getByText('In repair', { exact: true }).waitFor();
     assert.deepEqual(errors, []);
   } catch (err) {
     if (page && shots) await page.screenshot({ path: path.join(shots, 'failure.png') });

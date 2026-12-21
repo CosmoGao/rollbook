@@ -20,6 +20,8 @@ func TestHTTP(t *testing.T) {
 		{"/", 200, "Rollbook 清册"},
 		{"/healthz", 200, "ok"},
 		{"/assets", 200, "Rollbook 清册"},
+		{"/assets/hosts", 200, "Rollbook 清册"},
+		{"/assets/missing", 404, ""},
 		{"/assets/missing.js", 404, ""},
 		{"/api", 404, ""},
 		{"/mcp/unknown", 404, ""},

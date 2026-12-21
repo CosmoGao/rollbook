@@ -21,6 +21,7 @@ const labels: Record<string, [string, string]> = {
   motherboard: ['主板', 'Motherboard'],
   cpu: ['CPU', 'CPU'],
   other: ['其他配件', 'Other part'],
+  installed: ['已装机', 'Installed'],
   idle: ['闲置', 'Idle'],
   repair: ['送修', 'In repair'],
   retired: ['退役', 'Retired'],

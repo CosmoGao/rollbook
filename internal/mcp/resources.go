@@ -78,7 +78,7 @@ func promptMessages(name string, args httpapi.Args) ([]any, bool) {
 		instruction = "先 search 确认服务未登记，查明站点、宿主、入口和依赖的对象 ID。与用户核实事实和凭据引用，再按引用顺序 create；提供 base_rev=0 和具体 reason。提议级 key 的新建须等待网页审批。不要记录秘密。"
 	case "retire_host":
 		key = "host_id"
-		instruction = "先 get_asset 和 list_by_host 检查主机、IP、服务及入口，列出影响并与用户确认。按现有下线流程处理，保留审计和历史；每次修改使用最新 rev 与具体 reason。只读 key 不得写入，提议级 key 须等待网页审批。"
+		instruction = "先 get_asset 和 list_by_host 检查主机、IP、服务及入口，列出影响并与用户确认。用 list_parts(host_id) 列出已装配件，逐件确认去向。临时停用走网页停用预览，永久退役用 move_parts 提议，填 retire_host 与 host_revs，待网页审批；每次修改使用最新 rev 与具体 reason。只读 key 不得写入，提议级 key 须等待网页审批。"
 	case "handoff_context":
 		key = "topic"
 		instruction = "先 get_context 检查已有交接信息，整理现状、依据、待办、负责人和有效期。写入时使用 put_context、最新 rev 与具体 reason；不得包含密码、私钥、token 或连接字符串。只读 key 不得写入。"

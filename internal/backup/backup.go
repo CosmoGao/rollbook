@@ -29,7 +29,7 @@ var ErrInvalid = errors.New("invalid backup")
 var ErrConflict = errors.New("merge conflict")
 
 // 表名固定，避免导入文件控制 SQL；顺序只用于稳定输出。
-var catalogTables = []string{"objects", "locations", "uplinks", "hosts", "networks", "ips", "services", "ports", "endpoints", "dependencies", "versions", "credentials", "notes", "contexts", "changes", "version_checks", "host_offline_operations", "purchases", "parts"}
+var catalogTables = []string{"objects", "locations", "uplinks", "hosts", "networks", "ips", "services", "ports", "endpoints", "dependencies", "versions", "credentials", "notes", "contexts", "changes", "version_checks", "host_offline_operations", "purchases", "parts", "part_moves", "host_retirements"}
 var fullTables = append(append([]string{}, catalogTables...), "users", "api_keys", "identity_bindings", "auth_settings")
 
 type File struct {
@@ -153,6 +153,12 @@ func Parse(data []byte) (File, Preview, error) {
 	// 旧备份两表均缺。只缺一张会导致套装不完整，拒绝恢复。
 	if f.Tables == nil {
 		return f, p, ErrInvalid
+	}
+	_, hasMoves := f.Tables["part_moves"]
+	_, hasRetirements := f.Tables["host_retirements"]
+	if !hasMoves && !hasRetirements {
+		f.Tables["part_moves"] = []map[string]any{}
+		f.Tables["host_retirements"] = []map[string]any{}
 	}
 	_, hasParts := f.Tables["parts"]
 	_, hasPurchases := f.Tables["purchases"]

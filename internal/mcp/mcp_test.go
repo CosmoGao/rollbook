@@ -233,7 +233,7 @@ func TestToolsAndREST(t *testing.T) {
 			}
 		}
 	}
-	if len(listed) != 19 {
+	if len(listed) != 20 {
 		t.Fatalf("tools=%d", len(listed))
 	}
 	reads := []struct{ name, path, id string }{
@@ -402,6 +402,56 @@ func TestToolsAndREST(t *testing.T) {
 			t.Fatal(structured, failed)
 		}
 	}
+	t.Run("移装提议和查询", func(t *testing.T) {
+		add("host:a", "host", "旧 NAS", map[string]any{"kind": "NAS", "location_id": "location:bj"})
+		add("host:b", "host", "新 NAS", map[string]any{"kind": "NAS", "location_id": "location:bj"})
+		status, res := request("GET", "/api/parts?q=P550", keys[auth.Read], nil)
+		if status != 200 {
+			t.Fatal(res)
+		}
+		id := res["items"].([]any)[0].(map[string]any)["id"].(string)
+		m := map[string]any{"id": id, "rev": 1, "state": "installed", "host_id": "host:a", "slot": "PSU1"}
+		hosts := map[string]int{"host:a": 1}
+		input := map[string]any{"reason": "测试装机", "change": map[string]any{"host_revs": hosts, "moves": []any{m}}}
+		if status, _ = request("POST", "/api/parts/moves", keys[auth.Read], input); status != 403 {
+			t.Fatal(status)
+		}
+		if _, failed := call("move_parts", keys[auth.Read], input); !failed {
+			t.Fatal("只读越权")
+		}
+		if status, res = request("POST", "/api/parts/moves", keys[auth.Write], input); status != 200 {
+			t.Fatal(status, res)
+		}
+		m["host_id"], m["rev"], hosts["host:a"], hosts["host:b"] = "host:b", 2, 2, 1
+		proposal, failed := call("move_parts", keys[auth.Propose], input)
+		if failed || proposal.(map[string]any)["state"] != "待确认" {
+			t.Fatal(proposal)
+		}
+		check := func(host string, count int) {
+			t.Helper()
+			list, failed := call("list_parts", keys[auth.Read], map[string]any{"host_id": host})
+			if failed || len(list.(map[string]any)["items"].([]any)) != 1 {
+				t.Fatal(list)
+			}
+			detail, failed := call("list_parts", keys[auth.Read], map[string]any{"id": id})
+			if failed {
+				t.Fatal(detail)
+			}
+			item := detail.(map[string]any)["items"].([]any)[0].(map[string]any)
+			if len(item["history"].([]any)) != count || item["host_id"] != host {
+				t.Fatal(item)
+			}
+		}
+		check("host:a", 1)
+		change := proposal.(map[string]any)["id"].(string)
+		if status, _ = request("POST", "/api/changes/"+change+"/approve", keys[auth.Write], nil); status != 403 {
+			t.Fatal(status)
+		}
+		if _, err := e.Catalog.Review(ctx, user, change, true); err != nil {
+			t.Fatal(err)
+		}
+		check("host:b", 2)
+	})
 	p, err := a.Authenticate(ctx, keys[auth.Read])
 	if err != nil {
 		t.Fatal(err)
