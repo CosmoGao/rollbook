@@ -202,6 +202,72 @@ test('硬件配件真实服务：键盘建档、套装分件、提议审批与�
         await page.locator('.part-dialog').waitFor({ state: 'detached' });
       }
     });
+    const tabTo = async (target) => {
+      await target.waitFor();
+      for (let i = 0; i < 50; i++) {
+        if (await target.evaluate((node) => node === document.activeElement)) return;
+        await page.keyboard.press('Tab');
+      }
+      assert.fail('无法用 Tab 到达 ' + target);
+    };
+    const waitForActiveDialog = async (selector) => {
+      await page.waitForFunction((selector) => {
+        const dialog = document.querySelector(selector + ':focus-within');
+        return dialog && getComputedStyle(dialog).pointerEvents === 'auto';
+      }, selector);
+      // Radix 在渲染后切换 Esc 监听器。仅在按键前等弹窗完成绘制，关闭后直接输入。
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      );
+    };
+    const confirmDiscard = async (action) => {
+      await waitForActiveDialog('.part-dialog');
+      await page.keyboard.press('Escape');
+      await waitForActiveDialog('.confirm-dialog');
+      if (action === 'Escape') await page.keyboard.press('Escape');
+      else {
+        await tabTo(button(action));
+        await page.keyboard.press('Enter');
+      }
+      await page.locator('.confirm-dialog').waitFor({ state: 'detached' });
+    };
+    for (const mode of ['新建', '编辑']) {
+      for (const action of ['继续编辑', 'Escape', '放弃修改']) {
+        await t.test(mode + '配件按 Esc 后选择' + action + '，键盘焦点正确', async () => {
+          const creating = mode === '新建';
+          await page.goto(base + '/assets?tab=parts');
+          await tabTo(button(creating ? '新建配件' : 'P550'));
+          await page.keyboard.press('Enter');
+          if (!creating) {
+            await tabTo(button('编辑配件'));
+            await page.keyboard.press('Enter');
+          }
+          const model = field('model');
+          await tabTo(model);
+          await page.keyboard.press('Control+a');
+          await page.keyboard.type('Demo-X');
+          await confirmDiscard(action);
+          if (action === '放弃修改') {
+            if (creating) {
+              await page.locator('.part-dialog').waitFor({ state: 'detached' });
+              await page.locator('button:focus').filter({ hasText: '新建配件' }).waitFor();
+            } else {
+              await page.locator('.part-dialog h2:focus').waitFor();
+              await page.locator('.parts-detail').getByText('P550').waitFor();
+            }
+            return;
+          }
+          // 确认框消失后直接续写，不借助定位器重新聚焦。
+          await page.keyboard.type('32');
+          assert.equal(await model.inputValue(), 'Demo-X32');
+          assert.ok(await model.evaluate((node) => node === document.activeElement));
+          await page.keyboard.press(action === 'Escape' ? 'ArrowLeft' : 'Shift+ArrowLeft');
+          await confirmDiscard(action);
+          await page.keyboard.type('9');
+          assert.equal(await model.inputValue(), action === 'Escape' ? 'Demo-X392' : 'Demo-X39');
+        });
+      }
+    }
     await post({
       change: {
         quantity: 2,

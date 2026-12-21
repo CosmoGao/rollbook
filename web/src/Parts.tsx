@@ -276,21 +276,37 @@ function PartDialog({ api, en, id, close }: Props & { id: string; close: () => v
   const [original, setOriginal] = useState<Part>();
   const title = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
+  const confirming = useRef(false);
   useEffect(() => {
     if (editing) document.querySelector<HTMLElement>('.part-dialog [name=category]')?.focus();
     else title.current?.focus();
   }, [editing]);
   const dismiss = async () => {
-    if (busy) return;
-    if (
-      dirty &&
-      !(await openConfirm({
+    if (busy || confirming.current) return;
+    if (dirty) {
+      // 确认框会临时接管焦点，继续编辑时保留原控件和选区。
+      const field = document.activeElement;
+      const input = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field : null;
+      const start = input?.selectionStart;
+      const end = input?.selectionEnd;
+      const direction = input?.selectionDirection;
+      // 内层对话框接管键盘前，连续按 Esc 也只请求一次确认。
+      confirming.current = true;
+      const discard = await openConfirm({
         title: en ? 'Discard unsaved changes?' : '放弃未保存的修改？',
         confirmLabel: en ? 'Discard' : '放弃修改',
         cancelLabel: en ? 'Keep editing' : '继续编辑',
-      }))
-    )
-      return;
+      });
+      confirming.current = false;
+      if (!discard) {
+        if (!(field instanceof HTMLElement) || !field.isConnected) return;
+        field.focus();
+        if (start != null && end != null) {
+          input?.setSelectionRange(start, end, direction ?? undefined);
+        }
+        return;
+      }
+    }
     if (editing && item) {
       setEditing(false);
       setDirty(false);
