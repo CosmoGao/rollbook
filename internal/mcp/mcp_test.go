@@ -102,6 +102,36 @@ func TestToolsAndREST(t *testing.T) {
 		failed, _ := result["isError"].(bool)
 		return result["structuredContent"], failed
 	}
+	t.Run("parts", func(t *testing.T) {
+		input := map[string]any{"rev": 0, "reason": "盘点", "change": map[string]any{"quantity": 1, "part": map[string]any{"category": "psu", "state": "idle", "model": "P550"}}}
+		if status, _ := request("POST", "/api/parts", keys[auth.Read], input); status != 403 {
+			t.Fatal(status)
+		}
+		if _, failed := call("save_part", keys[auth.Read], input); !failed {
+			t.Fatal("read key wrote")
+		}
+		proposal, failed := call("save_part", keys[auth.Propose], input)
+		if failed || proposal.(map[string]any)["state"] != "待确认" {
+			t.Fatal(proposal)
+		}
+		if status, _ := request("POST", "/api/changes/"+proposal.(map[string]any)["id"].(string)+"/approve", keys[auth.Write], nil); status != 403 {
+			t.Fatal(status)
+		}
+		if status, res := request("GET", "/api/parts", keys[auth.Read], nil); status != 200 || len(res["items"].([]any)) != 0 {
+			t.Fatal(res)
+		}
+		if status, res := request("POST", "/api/parts", keys[auth.Write], input); status != 200 {
+			t.Fatal(res)
+		}
+		list, failed := call("list_parts", keys[auth.Read], map[string]any{"q": "P550"})
+		if failed || len(list.(map[string]any)["items"].([]any)) != 1 {
+			t.Fatal(list)
+		}
+		input["rev"] = nil
+		if _, failed = call("save_part", keys[auth.Write], input); !failed {
+			t.Fatal("null revision")
+		}
+	})
 	_, initialization := request("POST", "/mcp", keys[auth.Read], map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize"})
 	initResult := initialization["result"].(map[string]any)
 	if initResult["instructions"] == "" || initResult["serverInfo"].(map[string]any)["version"] == "1.0.0" {
@@ -203,7 +233,7 @@ func TestToolsAndREST(t *testing.T) {
 			}
 		}
 	}
-	if len(listed) != 17 {
+	if len(listed) != 19 {
 		t.Fatalf("tools=%d", len(listed))
 	}
 	reads := []struct{ name, path, id string }{

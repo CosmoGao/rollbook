@@ -1,3 +1,4 @@
+import { partLabel, partValue } from './part-fields';
 import { fieldLabel } from './lib/field-labels';
 
 export type Proposal = { id: string; name?: string; fields?: Record<string, any> };
@@ -177,6 +178,10 @@ const display = (value: unknown, en: boolean): string => {
 export function proposalTitle(item: Proposal, en = false) {
   const fields = item.fields || {};
   const diff = parse(fields.diff_json);
+  if (fields.action === 'save_part') {
+    const verb = fields.base_rev ? (en ? 'Update part' : '修改配件') : en ? 'Register parts' : '登记配件';
+    return [verb, diff.part?.model, fields.object_id].filter(Boolean).join(' ');
+  }
   const type = objectLabels[String(fields.object_type)]?.[en ? 1 : 0] || fields.object_type || '';
   const name = diff.name || fields.base_object?.name || fields.object_id || item.name || item.id;
   const verb =
@@ -200,6 +205,31 @@ export function proposalDiffItems(item: Proposal, en = false): ProposalDiffItem[
   const base = fields.base_object || {};
   const conflictSet = new Set<string>(Array.isArray(fields.conflicts) ? fields.conflicts.map(String) : []);
 
+  if (fields.action === 'save_part') {
+    const flatten = (source: Record<string, any>) => {
+      const { specs, ...part } = source.part || {};
+      return {
+        ...part,
+        ...specs,
+        ...(diff.purchase ? source.purchase : {}),
+        ...(diff.quantity ? { quantity: source.quantity } : {}),
+      };
+    };
+    const before = flatten(base);
+    const after = flatten(diff);
+    return [...new Set([...Object.keys(after), ...Object.keys(before)])]
+      .filter((key) => before[key] !== after[key])
+      .map((key) => ({
+        key,
+        label: partLabel(key, en),
+        kind: fields.base_rev ? 'update' : 'create',
+        oldValue: partValue(key, before[key], en),
+        newValue: partValue(key, after[key], en),
+        mono: false,
+        conflict: conflictSet.has('rev'),
+      }));
+  }
+
   if (fields.action === 'delete') {
     const target = String(base.name || fields.object_id || item.id);
     return [
@@ -221,9 +251,17 @@ export function proposalDiffItems(item: Proposal, en = false): ProposalDiffItem[
         entries.push([field, base.fields?.[field], next]);
       }
     } else if (
-      !['id', 'type', 'rev', 'created_at', 'created_by', 'updated_at', 'updated_by', 'verified_at', 'verified_by'].includes(
-        key
-      )
+      ![
+        'id',
+        'type',
+        'rev',
+        'created_at',
+        'created_by',
+        'updated_at',
+        'updated_by',
+        'verified_at',
+        'verified_by',
+      ].includes(key)
     ) {
       entries.push([key, base[key], value]);
     }

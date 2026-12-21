@@ -29,7 +29,7 @@ var ErrInvalid = errors.New("invalid backup")
 var ErrConflict = errors.New("merge conflict")
 
 // 表名固定，避免导入文件控制 SQL；顺序只用于稳定输出。
-var catalogTables = []string{"objects", "locations", "uplinks", "hosts", "networks", "ips", "services", "ports", "endpoints", "dependencies", "versions", "credentials", "notes", "contexts", "changes", "version_checks", "host_offline_operations"}
+var catalogTables = []string{"objects", "locations", "uplinks", "hosts", "networks", "ips", "services", "ports", "endpoints", "dependencies", "versions", "credentials", "notes", "contexts", "changes", "version_checks", "host_offline_operations", "purchases", "parts"}
 var fullTables = append(append([]string{}, catalogTables...), "users", "api_keys", "identity_bindings", "auth_settings")
 
 type File struct {
@@ -149,6 +149,16 @@ func Parse(data []byte) (File, Preview, error) {
 			return f, p, err
 		}
 		return parseMerge(f)
+	}
+	// 旧备份两表均缺。只缺一张会导致套装不完整，拒绝恢复。
+	if f.Tables == nil {
+		return f, p, ErrInvalid
+	}
+	_, hasParts := f.Tables["parts"]
+	_, hasPurchases := f.Tables["purchases"]
+	if !hasParts && !hasPurchases {
+		f.Tables["parts"] = []map[string]any{}
+		f.Tables["purchases"] = []map[string]any{}
 	}
 	// 旧版备份没有停用快照表。允许缺省并在恢复时清空当前快照，避免误用旧操作。
 	if _, ok := f.Tables["host_offline_operations"]; !ok {
@@ -282,6 +292,9 @@ func apply(ctx context.Context, conn *sql.Conn, f File) error {
 				return err
 			}
 		}
+	}
+	if err := catalog.ValidateParts(ctx, tx); err != nil {
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO search_documents(object_id,name,aliases,tags,description,url)
  SELECT o.id,o.name,coalesce((SELECT group_concat(value,' ') FROM json_each(o.aliases_json)),''),

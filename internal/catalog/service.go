@@ -721,10 +721,10 @@ func (s Service) Review(ctx context.Context, p auth.Principal, changeID string, 
 		return Object{}, e
 	}
 	defer tx.Rollback()
-	var id, diff, state, action string
+	var id, diff, state, action, objectType, reason string
 	var baseJSON sql.NullString
 	var rev int64
-	e = tx.QueryRowContext(ctx, "SELECT object_id,diff_json,state,action,base_rev,base_object_json FROM changes WHERE id=?", changeID).Scan(&id, &diff, &state, &action, &rev, &baseJSON)
+	e = tx.QueryRowContext(ctx, "SELECT object_id,diff_json,state,action,base_rev,base_object_json,object_type,reason FROM changes WHERE id=?", changeID).Scan(&id, &diff, &state, &action, &rev, &baseJSON, &objectType, &reason)
 	if e != nil {
 		return Object{}, e
 	}
@@ -735,7 +735,10 @@ func (s Service) Review(ctx context.Context, p auth.Principal, changeID string, 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	next := "已驳回"
 	if approve {
-		if action != "create" {
+		if (objectType == "part") != (action == "save_part") {
+			return Object{}, ErrInvalid
+		}
+		if action != "create" && action != "save_part" {
 			o, e = get(ctx, tx, id)
 			if e != nil {
 				return Object{}, e
@@ -767,6 +770,15 @@ func (s Service) Review(ctx context.Context, p auth.Principal, changeID string, 
 			}
 		}
 		switch action {
+		case "save_part":
+			if !reasonOK(reason) {
+				return Object{}, ErrInvalid
+			}
+			item, _, err := applyPart(ctx, tx, id, rev, []byte(diff), false)
+			if err != nil {
+				return Object{}, err
+			}
+			o = Object{ID: item.ID, Type: "part", Rev: item.Rev, Name: item.Data.Model}
 		case "create":
 			if rev != 0 || json.Unmarshal([]byte(diff), &o) != nil || o.ID != id {
 				return Object{}, ErrInvalid

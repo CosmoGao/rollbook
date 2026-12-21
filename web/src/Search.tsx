@@ -1,3 +1,4 @@
+import { partLabel } from './part-fields';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
@@ -140,6 +141,8 @@ function Search({
         onClick={() => onOpen(item.id, item.type)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && event.target === event.currentTarget) {
+            // 切换页面后焦点会进入弹窗，阻止同一次 Enter 再激活新焦点。
+            event.preventDefault();
             onOpen(item.id, item.type);
           }
         }}
@@ -148,9 +151,10 @@ function Search({
           <Badge tone="selected" className="tag">
             {typeLabel(item.type, en)}
           </Badge>
-          <StatusBadge status={statusValue} label={statusText} />
+          <StatusBadge status={statusValue} label={item.type === 'part' ? partLabel(statusValue, en) : statusText} />
         </div>
         <div className="card-title">{item.name || item.id}</div>
+        {item.type === 'part' && <div className="mono">{item.id}</div>}
         {item.site_name && (
           <div className="search-context">
             <span>{en ? 'Site' : '所属站点'}：</span>

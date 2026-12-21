@@ -1,6 +1,7 @@
 import React, { useId, useState } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { QueryClientProvider, useQueries, useQuery } from '@tanstack/react-query';
+import { Parts, PartsHeading } from './Parts';
 import { Button } from './components/ui/button';
 import { StatusBadge } from './components/ui/badge';
 import { CopyButton } from './components/ui/copy-button';
@@ -20,7 +21,7 @@ type Asset = {
   kind?: string;
   fields?: Record<string, unknown>;
 };
-type API = <T>(path: string) => Promise<T>;
+type API = <T>(path: string, options?: RequestInit) => Promise<T>;
 let root: Root | undefined;
 
 const typeEn: Record<string, string> = {
@@ -74,11 +75,7 @@ function LocationCard({
   return (
     <section className="asset-location-node">
       <div className="asset-location-card">
-        <button
-          type="button"
-          className="asset-location-open"
-          onClick={() => onOpen(item.id, item.type)}
-        >
+        <button type="button" className="asset-location-open" onClick={() => onOpen(item.id, item.type)}>
           <strong>{item.name}</strong>
           {kind && <small>{kind}</small>}
         </button>
@@ -151,7 +148,17 @@ function Assets({
   initialType: string;
   initialView: 'list' | 'tree';
 }) {
-  const [type, setType] = useState(initialType);
+  const [type, setType] = useState(
+    new URLSearchParams(location.search).get('tab') === 'parts' ? 'part' : initialType
+  );
+  const isPart = type === 'part';
+  const changeType = (value: string) => {
+    if (isPart || value === 'part')
+      history.replaceState({}, '', value === 'part' ? '/assets?tab=parts' : '/assets');
+    setType(value);
+    setView('list');
+    setSearch('');
+  };
   const [search, setSearch] = useState('');
   const [view, setView] = useState(initialView);
   const [kind, setKind] = useState('');
@@ -167,7 +174,7 @@ function Assets({
   const otherQuery = useQuery({
     queryKey: ['assets', type],
     queryFn: () => api<Asset[]>('/api/browse?type=' + type),
-    enabled: mainTabIndex === -1,
+    enabled: mainTabIndex === -1 && !isPart,
   });
   const query = mainTabIndex >= 0 ? tabQueries[mainTabIndex] : otherQuery;
   const sitesQuery = tabQueries[0];
@@ -229,7 +236,8 @@ function Assets({
       <div className="asset-location-grid">
         {entries
           .filter(
-            (item) => !item.fields?.parent_id || !entries.some((parent) => parent.id === item.fields?.parent_id)
+            (item) =>
+              !item.fields?.parent_id || !entries.some((parent) => parent.id === item.fields?.parent_id)
           )
           .map((item) => node(item))}
         {entries.filter((item) => !seen.has(item.id)).map((item) => node(item))}
@@ -246,55 +254,63 @@ function Assets({
     en ? 'Status' : '状态',
   ];
 
+  const typeBar = (
+    <div className="asset-shortcuts asset-type-bar">
+      <Tabs
+        items={[
+          ...tabs.map((value, index) => ({
+            value,
+            label: label(value),
+            count: tabQueries[index].isSuccess ? tabQueries[index].data.length : undefined,
+          })),
+          { value: 'part', label: en ? 'Hardware parts' : '硬件配件' },
+        ]}
+        value={type}
+        onChange={changeType}
+      />
+      <select
+        className={'asset-type-select' + (!isPart && mainTabIndex === -1 ? ' is-active' : '')}
+        aria-label={en ? 'Other asset types' : '其他资产类型'}
+        value={isPart || mainTabIndex >= 0 ? '' : type}
+        onChange={(event) => {
+          if (event.target.value) {
+            changeType(event.target.value);
+          }
+        }}
+      >
+        <option value="">{en ? 'Other types' : '其他类型'}</option>
+        {Object.entries(types)
+          .filter(([key]) => !tabs.includes(key as (typeof tabs)[number]))
+          .map(([key]) => (
+            <option key={key} value={key}>
+              {label(key)}
+            </option>
+          ))}
+      </select>
+    </div>
+  );
+  // 两种视图共用同一层级的页签，切换时保留当前按钮和键盘焦点。
+  if (isPart)
+    return (
+      <>
+        <PartsHeading api={api} en={en} />
+        {typeBar}
+        <Parts api={api} en={en} />
+      </>
+    );
+
   return (
     <>
       <div className="hero page-heading">
         <div>
           <h1>{en ? 'Manage assets' : '资产维护'}</h1>
           <p className="muted">
-            {en
-              ? 'View, create, and maintain catalog assets by type.'
-              : '按类型查看、新建和维护清册。'}
+            {en ? 'View, create, and maintain catalog assets by type.' : '按类型查看、新建和维护清册。'}
           </p>
         </div>
         <Button onClick={() => onCreate(type)}>{en ? 'New' : '新建'}</Button>
       </div>
-      <div className="asset-shortcuts asset-type-bar">
-        <Tabs
-          items={tabs.map((value, index) => ({
-            value,
-            label: label(value),
-            count: tabQueries[index].isSuccess ? tabQueries[index].data.length : undefined,
-          }))}
-          value={type}
-          onChange={(value) => {
-            setType(value);
-            setView('list');
-            setSearch('');
-          }}
-        />
-        <select
-          className={'asset-type-select' + (mainTabIndex === -1 ? ' is-active' : '')}
-          aria-label={en ? 'Other asset types' : '其他资产类型'}
-          value={mainTabIndex >= 0 ? '' : type}
-          onChange={(event) => {
-            if (event.target.value) {
-              setType(event.target.value);
-              setView('list');
-              setSearch('');
-            }
-          }}
-        >
-          <option value="">{en ? 'Other types' : '其他类型'}</option>
-          {Object.entries(types)
-            .filter(([key]) => !tabs.includes(key as (typeof tabs)[number]))
-            .map(([key]) => (
-              <option key={key} value={key}>
-                {label(key)}
-              </option>
-            ))}
-        </select>
-      </div>
+      {typeBar}
       <div className="filter-toolbar asset-toolbar">
         <div className="filter-fields">
           <input

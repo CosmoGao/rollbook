@@ -1,6 +1,6 @@
 ---
 name: rollbook
-description: 查询和维护 Rollbook 清册中的站点、主机、IP、服务、入口、依赖与运维笔记。当用户问资产位置、服务依赖、版本、凭据引用或要求登记/修改资产时使用。
+description: 查询和维护 Rollbook 清册中的硬件配件、站点、主机、IP、服务、入口、依赖与运维笔记。当用户问资产位置、服务依赖、版本、凭据引用或要求登记/修改资产时使用。
 ---
 
 # Rollbook 清册
@@ -9,11 +9,51 @@ description: 查询和维护 Rollbook 清册中的站点、主机、IP、服务�
 
 ## 查询
 
-1. `search` 搜名称、地址、域名或别名；根据结果 ID 调 `get_asset`。服务用 `get_service` 查看宿主、入口、依赖、版本；站点用 `get_site`；主机或网段用 `list_by_host`、`list_by_network`。
+1. `search` 搜名称、地址、域名或别名；配件用下文的 `list_parts`，其余对象根据结果 ID 调 `get_asset`。服务用 `get_service` 查看宿主、入口、依赖、版本；站点用 `get_site`；主机或网段用 `list_by_host`、`list_by_network`。
    `list_by_network` 的 `occupancy.used` 保留每条 IP 登记及冲突标记，`free` 是空闲范围，`next_available` 是排除网关、DHCP、已登记地址和 IPv4 常规边界地址后的第一个可分配 IP；无空闲时字段缺省。CLI 可用 `rollbook network <id>` 查询相同结果。
    要看服务或主机的分层拓扑，调用 `topology` 并传 `id`；`view: "access"` 返回入口经反代、服务、宿主到父主机的访问链。`nodes` 保留 ID 数组，`details` 提供名称、类型、状态。
 2. 结果为空就明确说明清册未记录；不要凭空补造资产。注明数据的来源、核实时间与不确定性。
 3. `get_changes` 可查历史和待确认提议；`list_outdated` 的“待人工确认”不是已知升级版本。
+
+## 硬件配件
+
+`list_parts` 可按 `id` 精确查单件，按 `category`、`state` 筛选，或在 `q` 中输入编号、型号、序列号、存放位置、采购编号、`32 GB`、`capacity_gb=32` 或 `DDR5`。同型号可能有多件，先确认实物编号。每条结果带 `rev`、`part`、`purchase_id`、`purchase`、`quantity` 和可选的 `expires`。汇总直接读 `totals` 和 `unknown_purchases`，套装总价只计一次。配件使用专用接口，不能挂在主机依赖下。
+
+要按数值精确筛选，使用 `规格键=整数`（如 `cores=4`），或在整数后加 `GB`、`W`、`MT/s`。例如 `capacity_gb=4` 和 `4 GB` 都只匹配 4 GB，48 GB 和 64 GB 不会计入汇总。普通关键词仍支持片段匹配。
+
+`save_part`、`POST /api/parts` 和 `rollbook save-part @request.json` 使用同一请求。建档省略 ID，`rev` 为 0，`quantity` 为 1–99。以下示例只提议登记两条内存，待网页批准后逐件补录序列号。
+
+```json
+{
+  "rev": 0,
+  "reason": "盘点备件柜，按套装发票登记两条内存",
+  "propose": true,
+  "change": {
+    "quantity": 2,
+    "part": {
+      "category": "memory", "state": "idle", "model": "Example-32", "storage": "B2",
+      "specs": {"capacity_gb": "32", "generation": "DDR5", "form": "DIMM", "ecc": "no"},
+      "warranty_months": 36
+    },
+    "purchase": {"date": "2024-02-29", "amount": "489.90", "currency": "CNY"}
+  }
+}
+```
+
+修改先调用 `list_parts` 获取当前 `id` 和 `rev`，放入请求顶层。移除 `quantity`，以最新的完整 `part` 为基础修改，省略的单件字段会被清空。仅在要修改整笔采购时传完整 `change.purchase`，这会影响同套所有成员。遇到冲突先重读。提议级 Key 始终待审批，直接写 Key 可显式传 `propose: true` 请求审批。只读 Key 不能写。
+
+`part.category` 和 `part.state` 必填，状态使用 `idle`、`repair`、`retired`。可选 `brand`、`model`、`serial`、`storage`、`warranty_months`、`warranty_until`、`replace_on`、`replace_reason`。日期用 `YYYY-MM-DD`，明确截止日优先，否则按采购日加月并取目标月同日或月末，缺依据时保留未知。实付用至多两位小数的非负字符串并附三位大写币种，未知留空，免费填 `"0"`。
+
+| 类别 | 可选 `part.specs` 键，值均为字符串 |
+| --- | --- |
+| `hdd`、`ssd` | `capacity_gb`、`size`、`interface`、`protocol` |
+| `memory` | `capacity_gb`、`generation`、`speed_mts`、`form`、`ecc`、`buffer` |
+| `psu` | `watts`、`form`、`connectors`、`redundant` |
+| `motherboard` | `form`、`chipset`、`socket`、`memory_type`、`memory_slots`、`m2`、`sata` |
+| `cpu` | `socket`、`cores`、`threads`、`power` |
+| `other` | `description`，可登记显卡、网卡、阵列卡等 |
+
+容量、速率、额定功率、核心和线程数填正整数。主板槽数和接口数允许零。`ecc` 和 `redundant` 填 `yes` 或 `no`。
 
 ## MCP 资源与提示
 

@@ -50,13 +50,35 @@ func (a Args) CreateRev() (int64, error) {
 	return rev, nil
 }
 
-var Tools = []string{"search", "get_asset", "get_service", "list_by_host", "list_by_network", "get_site", "topology", "list_outdated", "get_changes", "get_context", "put_context", "record_note", "propose_change", "create", "update", "mark_verified", "check_versions"}
+var Tools = []string{"search", "list_parts", "save_part", "get_asset", "get_service", "list_by_host", "list_by_network", "get_site", "topology", "list_outdated", "get_changes", "get_context", "put_context", "record_note", "propose_change", "create", "update", "mark_verified", "check_versions"}
 
 func (e Engine) Call(ctx context.Context, p auth.Principal, op string, a Args, via string) (any, error) {
 	canonicalArgs(op, a)
 	q := catalog.Query{Service: e.Catalog}
 	id := a.String("id")
 	switch op {
+	case "list_parts":
+		return q.Parts(ctx, p, id, a.String("category"), a.String("state"), a.String("q"))
+	case "save_part":
+		for key := range a {
+			switch key {
+			case "change", "id", "rev", "reason", "propose":
+			default:
+				return nil, catalog.ErrInvalid
+			}
+		}
+		var rev *int64
+		if json.Unmarshal(a["rev"], &rev) != nil || rev == nil {
+			return nil, catalog.ErrInvalid
+		}
+		var propose bool
+		if raw, ok := a["propose"]; ok && (string(raw) == "null" || json.Unmarshal(raw, &propose) != nil) {
+			return nil, catalog.ErrInvalid
+		}
+		if _, ok := a["id"]; ok && id == "" {
+			return nil, catalog.ErrInvalid
+		}
+		return e.Catalog.SavePart(ctx, p, id, *rev, a["change"], a.String("reason"), via, propose)
 	case "create":
 		rev, err := a.CreateRev()
 		if err != nil {

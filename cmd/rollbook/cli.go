@@ -23,7 +23,7 @@ import (
 )
 
 const cliHelp = `用法: rollbook [--profile 名称] [--output table|json|yaml] 命令 [参数]
-命令: login search get create update propose note changes topology site network versions verify
+命令: login search parts save-part get create update propose note changes topology site network versions verify
       context get|put export import template completion version mcp
 JSON 对象可直接传入或使用 @文件名。运行 rollbook <命令> --help 查看此帮助。`
 
@@ -612,7 +612,7 @@ func makePatch(sets []string) (json.RawMessage, error) {
 	return b, nil
 }
 func completion(out io.Writer, shell string) error {
-	cmds := "login search get create update propose note changes topology site network versions verify context export import template completion version mcp help"
+	cmds := "login search parts save-part get create update propose note changes topology site network versions verify context export import template completion version mcp help"
 	var script string
 	switch shell {
 	case "bash":
@@ -632,6 +632,20 @@ func (r cliRunner) command(cmd string, a []string, base, key string) (method, pa
 	jsonBody := func(v any) { body, _ = json.Marshal(v) }
 	idPath := func(prefix, id string) string { return prefix + url.PathEscape(id) }
 	switch cmd {
+	case "parts":
+		path = "/api/parts"
+		if len(a) == 1 {
+			path += "?q=" + url.QueryEscape(a[0])
+		} else if len(a) > 1 {
+			err = errors.New("用法: rollbook parts [查询]")
+		}
+	case "save-part":
+		if len(a) != 1 {
+			err = errors.New("用法: rollbook save-part <request-json|@file>")
+			return
+		}
+		method, path = "POST", "/api/parts"
+		body, err = readJSONArg(a[0])
 	case "search":
 		if len(a) != 1 {
 			err = errors.New("用法: rollbook search <查询>")
