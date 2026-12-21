@@ -407,9 +407,6 @@ func (s Service) merge(ctx context.Context, id string, f File, actor auth.Princi
 	if bad {
 		return fmt.Errorf("%w: foreign key", ErrInvalid)
 	}
-	if err := catalog.ValidateMonitors(ctx, tx); err != nil {
-		return err
-	}
 	if err = catalog.ValidateHardwareHosts(ctx, tx); err != nil {
 		return err
 	}

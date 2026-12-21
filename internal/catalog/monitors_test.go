@@ -165,19 +165,7 @@ func TestMonitorBackupsAndMerge(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			b := hardware(t)
 			s := backup.Service{DB: b.Store.DB}
-			export := func() backup.File {
-				t.Helper()
-				data, err := s.Export(b.ctx, kind)
-				if err != nil {
-					t.Fatal(err)
-				}
-				f, _, err := backup.Parse(data)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return f
-			}
-			legacy := export()
+			legacy := monitorBackup(t, b, kind)
 			delete(legacy.Tables, "monitors")
 			raw, err := yaml.Marshal(legacy)
 			if err != nil {
@@ -203,7 +191,7 @@ func TestMonitorBackupsAndMerge(t *testing.T) {
 			if err = s.Review(b.ctx, pending.ID, true, "owner"); err == nil {
 				t.Fatal("合并绕过显示器身份")
 			}
-			f := export()
+			f := monitorBackup(t, b, kind)
 			if preview, _, err := s.RestorePreview(b.ctx, legacy); err != nil || preview.Differences["monitors"].Deleted != 1 || preview.ObjectDifferences["host"].Deleted != 1 {
 				t.Fatal(preview, err)
 			}

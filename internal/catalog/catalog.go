@@ -323,51 +323,26 @@ func validate(ctx context.Context, tx *sql.Tx, o *Object) error {
 		if e != sql.ErrNoRows {
 			return e
 		}
-		var site string
-		e = tx.QueryRowContext(ctx, `WITH RECURSIVE parents(id,parent_id,kind) AS (
- SELECT l.id,l.parent_id,l.kind FROM hosts h JOIN locations l ON l.id=h.location_id WHERE h.id=?
- UNION ALL SELECT l.id,l.parent_id,l.kind FROM locations l JOIN parents p ON p.parent_id=l.id
- ) SELECT id FROM parents WHERE kind='站点' LIMIT 1`, str(o.Fields["host_id"])).Scan(&site)
+		var location string
+		e = tx.QueryRowContext(ctx, "SELECT location_id FROM hosts WHERE id=?", str(o.Fields["host_id"])).Scan(&location)
 		if e != nil {
 			return invalidField("fields.host_id", "主机不存在或不属于站点", "站点内现有主机")
 		}
-		rows, e := tx.QueryContext(ctx, `WITH RECURSIVE places(id) AS (SELECT ? UNION ALL SELECT l.id FROM locations l JOIN places p ON l.parent_id=p.id)
- SELECT n.id,n.cidr FROM networks n JOIN places p ON n.location_id=p.id`, site)
+		site, e := networksAt(ctx, tx, location)
+		if e == sql.ErrNoRows {
+			return invalidField("fields.host_id", "主机不存在或不属于站点", "站点内现有主机")
+		}
 		if e != nil {
 			return e
 		}
-		defer rows.Close()
-		best := -1
-		matches := []string{}
-		for rows.Next() {
-			var id, cidr string
-			if e = rows.Scan(&id, &cidr); e != nil {
-				return e
-			}
-			p, e := netip.ParsePrefix(cidr)
-			if e != nil {
-				return e
-			}
-			if p.Contains(a) {
-				if p.Bits() > best {
-					best = p.Bits()
-					matches = nil
-				}
-				if p.Bits() == best {
-					matches = append(matches, id)
-				}
-			}
-		}
-		if e = rows.Err(); e != nil {
-			return e
-		}
-		if len(matches) != 1 {
+		network := site.match(a)
+		if network == "" {
 			return invalidField("fields.address", "IP 不在主机站点的唯一最长前缀网段内", "站点网段内地址")
 		}
-		if supplied := str(o.Fields["network_id"]); supplied != "" && supplied != matches[0] {
-			return invalidField("fields.network_id", "所选网段与 IP 地址不符", matches[0])
+		if supplied := str(o.Fields["network_id"]); supplied != "" && supplied != network {
+			return invalidField("fields.network_id", "所选网段与 IP 地址不符", network)
 		}
-		o.Fields["network_id"] = matches[0]
+		o.Fields["network_id"] = network
 	}
 	if o.Type == "host" || o.Type == "location" {
 		field := "parent_host_id"

@@ -141,8 +141,8 @@ func validateMonitorLinks(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-// ValidateMonitors 在备份恢复及合并导入事务内校验设备身份和扩展表的一一对应。
-func ValidateMonitors(ctx context.Context, tx *sql.Tx) error {
+// ValidateMonitors 在备份恢复及合并导入事务内校验设备身份、档案及关联关系。
+func ValidateMonitors(ctx context.Context, tx *sql.Tx, released map[string]string) error {
 	if err := validateMonitorLinks(ctx, tx); err != nil {
 		return err
 	}
@@ -159,6 +159,9 @@ func ValidateMonitors(ctx context.Context, tx *sql.Tx) error {
 	}
 	if bad {
 		return invalidField("fields.monitor", "显示器类别与档案不一致", "请在设备详情补录显示器")
+	}
+	if err := validateMonitorIPs(ctx, tx, released); err != nil {
+		return err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT data_json, EXISTS(
  SELECT 1 FROM json_tree(data_json) GROUP BY parent,key HAVING count(*)>1

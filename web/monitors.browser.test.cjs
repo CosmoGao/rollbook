@@ -350,3 +350,63 @@ test('独立显示器建档、补录、筛选和审批', { timeout: 120000 }, ()
     }
   )
 );
+
+test('合并提议后新增 IP，网页审批拒绝跨出站点且仍可编辑显示器', () =>
+  withService(process.env.ROLLBOOK_MONITOR_SHOTS, async ({ page, base, headers, button, shot }) => {
+    const create = assetCreator(page, base, headers);
+    const api = base + '/api/';
+    await create('location:site', '示例站点', { kind: '站点' });
+    await create('location:desk', '独立书桌', { kind: '桌面' });
+    await create('network:site', '示例网段', { location_id: 'location:site', cidr: '192.0.2.0/24' });
+    await create('host:panel', '备用屏幕', {
+      kind: '显示器',
+      location_id: 'location:site',
+      model: 'U27',
+      monitor: { state: 'idle' },
+    });
+    const key = await page.request.post(api + 'keys', {
+      headers,
+      data: { name: '盘点助手', level: 'propose' },
+    });
+    assert.equal(key.status(), 201);
+    const submit = await fetch(api + 'backup/import', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + (await key.json()).token, 'Content-Type': 'application/yaml' },
+      body: `schema_version: 1
+kind: merge
+objects:
+  - id: host:panel
+    type: host
+    rev: 1
+    fields: {location_id: 'location:desk'}
+`,
+    });
+    assert.equal(submit.status, 201);
+    const { id } = await submit.json();
+    await create('ip:panel', '192.0.2.5', { host_id: 'host:panel', address: '192.0.2.5' });
+    await page.goto(base + '/settings');
+    await button('备份与恢复').click();
+    await button('批准合并').click();
+    await page.getByText('批准合并导入', { exact: true }).waitFor();
+    const approving = page.waitForResponse(api + 'backup/imports/' + id + '/approve');
+    await button('批准合并').last().press('Enter');
+    const response = await approving;
+    assert.equal(response.status(), 422);
+    assert.equal((await response.json()).fields[0].field, 'fields.location_id');
+    await page.getByRole('alert').filter({ hasText: '有 IP 的设备必须选择站点内的位置' }).scrollIntoViewIfNeeded();
+    await shot('merge-rejected');
+    const read = async (id) => (await page.request.get(api + 'assets/' + id)).json();
+    const panel = await read('host:panel');
+    const ip = await read('ip:panel');
+    assert.deepEqual([panel.rev, panel.fields.location_id, ip.fields.network_id], [
+      1,
+      'location:site',
+      'network:site',
+    ]);
+    const edit = await page.request.patch(api + 'assets/host:panel', {
+      headers,
+      data: { rev: 1, reason: '核对型号', patch: { fields: { model: 'U27-B' } } },
+    });
+    assert.equal(edit.status(), 200, await edit.text());
+    assert.equal((await read('host:panel')).fields.model, 'U27-B');
+  }));

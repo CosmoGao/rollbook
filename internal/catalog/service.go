@@ -8,8 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"net/netip"
 	"strings"
 	"time"
 
@@ -381,88 +379,6 @@ func (s Service) applyUpdate(ctx context.Context, tx *sql.Tx, id string, rev int
 	o.UpdatedAt, _ = time.Parse(time.RFC3339Nano, now)
 	o.UpdatedBy = actor
 	return o, nil
-}
-
-func validateHostIPs(ctx context.Context, tx *sql.Tx, hostID, locationID string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT id,address FROM ips WHERE host_id=?`, hostID)
-	if err != nil {
-		return err
-	}
-	type hostIP struct{ id, address string }
-	var ips []hostIP
-	for rows.Next() {
-		var ip hostIP
-		if err = rows.Scan(&ip.id, &ip.address); err != nil {
-			rows.Close()
-			return err
-		}
-		ips = append(ips, ip)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return err
-	}
-	// validate 已核对位置引用。只有需要匹配 IP 网段时才要求位置归属站点。
-	if len(ips) == 0 {
-		return nil
-	}
-	var site string
-	err = tx.QueryRowContext(ctx, `WITH RECURSIVE parents(id,parent_id,kind) AS (
- SELECT id,parent_id,kind FROM locations WHERE id=?
- UNION ALL SELECT l.id,l.parent_id,l.kind FROM locations l JOIN parents p ON p.parent_id=l.id
- ) SELECT id FROM parents WHERE kind='站点' LIMIT 1`, locationID).Scan(&site)
-	if err == sql.ErrNoRows {
-		return invalidField("fields.location_id", "有 IP 的设备必须选择站点内的位置", "")
-	}
-	if err != nil {
-		return err
-	}
-	for _, ip := range ips {
-		addr, err := netip.ParseAddr(ip.address)
-		if err != nil {
-			return err
-		}
-		matches, best := []string{}, -1
-		networks, err := tx.QueryContext(ctx, `WITH RECURSIVE places(id) AS (
- SELECT ? UNION ALL SELECT l.id FROM locations l JOIN places p ON l.parent_id=p.id
- ) SELECT n.id,n.cidr FROM networks n JOIN places p ON n.location_id=p.id`, site)
-		if err != nil {
-			return err
-		}
-		for networks.Next() {
-			var id, cidr string
-			if err = networks.Scan(&id, &cidr); err != nil {
-				networks.Close()
-				return err
-			}
-			prefix, parseErr := netip.ParsePrefix(cidr)
-			if parseErr != nil {
-				networks.Close()
-				return parseErr
-			}
-			if prefix.Contains(addr) {
-				if prefix.Bits() > best {
-					best, matches = prefix.Bits(), nil
-				}
-				if prefix.Bits() == best {
-					matches = append(matches, id)
-				}
-			}
-		}
-		err = networks.Err()
-		networks.Close()
-		if err != nil {
-			return err
-		}
-		if len(matches) != 1 {
-			return invalidField("fields.location_id", fmt.Sprintf("IP %s (%s) 不属于新站点 %s 的唯一最长前缀网段", ip.address, ip.id, site), "新站点下唯一匹配的网段")
-		}
-		if _, err = tx.ExecContext(ctx, `UPDATE ips SET network_id=? WHERE id=?`, matches[0], ip.id); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func regenerateProxyEdges(ctx context.Context, tx *sql.Tx, serviceID, actor string) error {

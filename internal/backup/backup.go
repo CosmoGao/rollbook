@@ -303,7 +303,7 @@ func apply(ctx context.Context, conn *sql.Conn, f File) error {
 			}
 		}
 	}
-	if err := catalog.ValidateMonitors(ctx, tx); err != nil {
+	if err := validateRelations(ctx, tx); err != nil {
 		return err
 	}
 	if err := catalog.ValidateParts(ctx, tx); err != nil {
@@ -367,7 +367,7 @@ func Validate(ctx context.Context, f File) error {
 	if n != m {
 		return ErrInvalid
 	}
-	return validateRelations(ctx, d)
+	return nil
 }
 func (s Service) Restore(ctx context.Context, f File) error {
 	if f.Kind == "full" {
@@ -426,12 +426,8 @@ func WriteAtomic(path string, data []byte) error {
 	return d.Sync()
 }
 
-// validateRelations checks references stored in JSON and network addresses, which SQLite foreign keys cannot cover.
-type relationQuerier interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}
-
-func validateRelations(ctx context.Context, d relationQuerier) error {
+// 合并、恢复预检及正式恢复都在整批数据写入后、提交前校验最终关系。
+func validateRelations(ctx context.Context, d *sql.Tx) error {
 	// 释放后的地址占位符必须对应已保存的操作快照，且原地址仍在网段内。
 	released := map[string]string{}
 	snapshots, err := d.QueryContext(ctx, "SELECT snapshot_json FROM host_offline_operations ORDER BY created_at,id")
@@ -514,6 +510,9 @@ func validateRelations(ctx context.Context, d relationQuerier) error {
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
+		return err
+	}
+	if err = catalog.ValidateMonitors(ctx, d, released); err != nil {
 		return err
 	}
 	ids := map[string]bool{}
