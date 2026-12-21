@@ -28,8 +28,10 @@ func (s Store) Contexts(ctx context.Context, ids []string) (map[string]Summary, 
 		return out, nil
 	}
 	wanted := map[string]bool{}
+	wantParts := false
 	for _, id := range ids {
 		wanted[id] = true
+		wantParts = wantParts || strings.HasPrefix(id, "part:")
 	}
 	type location struct{ parent, kind, name string }
 	locations := map[string]location{}
@@ -92,6 +94,29 @@ func (s Store) Contexts(ctx context.Context, ids []string) (map[string]Summary, 
 			v := Summary{Kind: h.kind, HostID: id, HostName: h.name}
 			v.SiteID, v.SiteName = site(h.location)
 			out[id] = v
+		}
+	}
+	if wantParts {
+		rows, err = s.DB.QueryContext(ctx, `SELECT p.id,coalesce(m.host_id,''),coalesce(p.data_json->>'storage','') FROM parts p LEFT JOIN part_moves m ON p.id=m.part_id AND m.removed_at IS NULL`)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var part, hid, loc string
+			if err = rows.Scan(&part, &hid, &loc); err != nil {
+				break
+			}
+			if wanted[part] {
+				v := Summary{HostID: hid, HostName: hosts[hid].name}
+				if hid != "" {
+					loc = hosts[hid].location
+				}
+				v.SiteID, v.SiteName = site(loc)
+				out[part] = v
+			}
+		}
+		if err = closeRows(rows, err); err != nil {
+			return nil, err
 		}
 	}
 	rows, err = s.DB.QueryContext(ctx, `SELECT id,location_id FROM networks`)

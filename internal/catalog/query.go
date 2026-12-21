@@ -33,6 +33,10 @@ func (q Query) Search(ctx context.Context, p auth.Principal, term string) ([]sea
 	}
 	for i := range results {
 		results[i].Summary = contexts[results[i].ID]
+		if results[i].Type == "part" {
+			results[i].HostID = results[i].Summary.HostID
+			results[i].SiteID = results[i].Summary.SiteID
+		}
 	}
 	return results, nil
 }
@@ -85,6 +89,7 @@ type ServiceDetail struct {
 
 // AssetDetail 汇总详情页需要的关联数据；凭据仅含管理器引用。
 type AssetDetail struct {
+	Parts        []Part   `json:"parts,omitempty"`
 	Object       Object   `json:"object"`
 	Notes        []Object `json:"notes"`
 	Credentials  []Object `json:"credentials"`
@@ -99,13 +104,22 @@ func (q Query) AssetDetail(ctx context.Context, p auth.Principal, id string) (As
 	if err != nil {
 		return d, err
 	}
+	if d.Object.Type == "host" {
+		parts, readErr := q.PartsAt(ctx, p, "", "", "", "", id)
+		if readErr != nil {
+			return d, readErr
+		}
+		d.Parts = parts.Items
+	}
 	for _, part := range []struct {
 		dst *[]Object
 		sql string
 	}{
 		{&d.Notes, `SELECT id FROM notes WHERE target_id=? ORDER BY id DESC LIMIT 100`},
 		{&d.Credentials, `SELECT id FROM credentials WHERE target_id=? ORDER BY id LIMIT 100`},
-		{&d.Changes, `SELECT id FROM changes WHERE object_id=? ORDER BY id DESC LIMIT 100`},
+		{&d.Changes, `SELECT id FROM changes WHERE object_id=?1 OR
+    (action='move_parts' AND EXISTS(SELECT 1 FROM json_each(diff_json,'$.host_revs') WHERE key=?1))
+    ORDER BY id DESC LIMIT 100`},
 		{&d.ReferencedBy, `SELECT id FROM (
             SELECT id FROM hosts WHERE parent_host_id=? OR location_id=? OR uplink_id=?
             UNION SELECT id FROM networks WHERE location_id=? OR router_id=? OR uplink_id=?
@@ -318,14 +332,45 @@ func (q Query) FilterChanges(ctx context.Context, p auth.Principal, objectID, st
 	}
 	out := []Object{}
 	err := q.collect(ctx, p, `SELECT c.id FROM changes c JOIN objects o ON o.id=c.id WHERE (?='' OR c.object_id=? OR
+ (c.action='move_parts' AND (EXISTS(SELECT 1 FROM json_each(c.diff_json,'$.moves') WHERE value->>'id'=?) OR EXISTS(SELECT 1 FROM json_each(c.diff_json,'$.host_revs') WHERE key=?))) OR
  (c.action='save_part' AND (c.base_rev=0 OR json_type(c.diff_json,'$.purchase')='object')
  AND c.object_id IN (SELECT id FROM parts WHERE purchase_id=(SELECT purchase_id FROM parts WHERE id=?))))
- AND (?='' OR c.state=?) AND (?='' OR c.actor_key_id=? OR c.actor_key_name=?) AND (?='' OR c.object_type=?) AND (?='' OR julianday(o.created_at)>=julianday(?)) AND (?='' OR julianday(o.created_at)<=julianday(?)) ORDER BY o.created_at DESC,c.id DESC LIMIT 200`, []any{objectID, objectID, objectID, state, state, key, key, key, objectType, objectType, since, since, until, until}, &out)
+ AND (?='' OR c.state=?) AND (?='' OR c.actor_key_id=? OR c.actor_key_name=?) AND (?='' OR c.object_type=?) AND (?='' OR julianday(o.created_at)>=julianday(?)) AND (?='' OR julianday(o.created_at)<=julianday(?)) ORDER BY o.created_at DESC,c.id DESC LIMIT 200`, []any{objectID, objectID, objectID, objectID, objectID, state, state, key, key, key, objectType, objectType, since, since, until, until}, &out)
 	if err != nil {
 		return nil, err
 	}
 	for i := range out {
 		if out[i].Fields["state"] != "待确认" {
+			continue
+		}
+		if out[i].Fields["action"] == "move_parts" {
+			f := out[i].Fields
+			var b MoveBatch
+			if err = decodePartJSON([]byte(str(f["diff_json"])), &b); err != nil {
+				return nil, err
+			}
+			current := map[string]Part{}
+			for _, m := range b.Moves {
+				item, e := scanPart(q.Service.Store.DB.QueryRowContext(ctx, partSelect+" WHERE p.id=?", m.ID))
+				if e != nil && e != sql.ErrNoRows {
+					return nil, e
+				}
+				current[m.ID] = item
+				if item.Rev != m.Rev || e == sql.ErrNoRows {
+					f["conflicts"] = []string{"rev"}
+				}
+			}
+			for id, rev := range b.HostRevs {
+				var got int64
+				e := q.Service.Store.DB.QueryRowContext(ctx, "SELECT rev FROM objects WHERE id=?", id).Scan(&got)
+				if e != nil && e != sql.ErrNoRows {
+					return nil, e
+				}
+				if got != rev || e == sql.ErrNoRows {
+					f["conflicts"] = []string{"rev"}
+				}
+			}
+			f["base_object"] = current
 			continue
 		}
 		if out[i].Fields["action"] == "save_part" {

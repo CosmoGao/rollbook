@@ -74,3 +74,20 @@ func TestPartsCommands(t *testing.T) {
 		t.Fatal(method, path, string(b), err)
 	}
 }
+
+func TestPartMovesCommands(t *testing.T) {
+	for _, tc := range []struct {
+		cmd          string
+		args         []string
+		method, path string
+	}{
+		{"parts", []string{"--id", "part:demo"}, "GET", "/api/parts?id=part%3Ademo"},
+		{"parts", []string{"--host", "host:demo"}, "GET", "/api/parts?host_id=host%3Ademo"},
+		{"move-parts", []string{`{"reason":"移装","propose":true}`}, "POST", "/api/parts/moves"},
+	} {
+		method, path, body, _, err := (cliRunner{}).command(tc.cmd, tc.args, "", "")
+		if err != nil || method != tc.method || path != tc.path || method == "POST" && string(body) != tc.args[0] {
+			t.Fatal(method, path, string(body), err)
+		}
+	}
+}

@@ -194,6 +194,11 @@ func offlineSet(ctx context.Context, tx *sql.Tx, o Object, item offlineItem, dow
 		return e
 	}
 	o.Status = status
+	if o.Type == "host" {
+		if e = validateHardwareHost(ctx, tx, o); e != nil {
+			return e
+		}
+	}
 	o.Name = name
 	if o.Type == "ip" && item.BeforeAddress != "" {
 		if down {
@@ -231,6 +236,13 @@ func (s Service) RestoreHost(ctx context.Context, p auth.Principal, hostID, opID
 		return result, e
 	}
 	defer tx.Rollback()
+	var retired bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM host_retirements WHERE id=?)", hostID).Scan(&retired); err != nil {
+		return result, err
+	}
+	if retired {
+		return result, ErrConflict
+	}
 	var raw string
 	var restored sql.NullString
 	e = tx.QueryRowContext(ctx, `SELECT snapshot_json,restored_at FROM host_offline_operations WHERE id=? AND host_id=?`, opID, hostID).Scan(&raw, &restored)

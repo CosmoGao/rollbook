@@ -10,6 +10,7 @@ export type TreeAsset = {
   type: string;
   name: string;
   status?: string;
+  retired_at?: string;
   site_id?: string;
   site_name?: string;
   primary_ip?: string;
@@ -103,7 +104,7 @@ export function HostTree({
             ) : (
               <span className="tree-no-ip">{en ? 'No IP registered' : '未登记 IP'}</span>
             )}
-            <StatusBadge status={statusValue} label={statusText} />
+            <StatusBadge status={statusValue} label={item.retired_at ? (en ? 'Retired' : '已退役') : statusText} />
           </span>
           <Button
             variant="link"

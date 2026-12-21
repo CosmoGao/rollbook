@@ -16,7 +16,8 @@ func programVersion() string {
 }
 
 var descriptions = map[string]string{
-	"list_parts":      "按编号、型号、规格或采购编号 q 查硬件配件，返回单件 rev、保修和按采购去重的金额。可用 id 精确查单件。",
+	"list_parts":      "按编号、型号、规格或采购编号 q 查硬件配件，返回单件 rev、保修和按采购去重的金额。用 id 查单件及装拆历史，host_id 查设备装机明细。",
+	"move_parts":      "按件提交去向，change.moves 填 id、rev、state，安装用 host_id 和可选 slot，其他去向用 storage。host_revs 给出所有原和目标设备版本。换板和退役必须逐件确认。整机退役或提议需网页审批。",
 	"save_part":       "硬件建档用 rev=0、change.quantity 和 change.part，修改用 id、最新 rev 和完整 change.part。可省略 change.purchase 保持采购不变。提议级或 propose=true 需网页审批。",
 	"search":          "按名称、ID、别名、标签、型号、设备类别、IP 或域名查找资产；先搜索，再用 ID 获取详情。仅返回可见的清册数据。",
 	"get_asset":       "已知资产 ID 时读取完整对象及 rev；修改前必须先调用。",
@@ -158,7 +159,7 @@ func partChangeSchema() map[string]any {
 	}
 	fields := map[string]any{
 		"category":        map[string]any{"type": "string", "enum": categories},
-		"state":           map[string]any{"type": "string", "enum": []string{"idle", "repair", "retired"}},
+		"state":           map[string]any{"type": "string", "enum": []string{"idle", "repair", "retired", "installed"}},
 		"specs":           map[string]any{"type": "object", "properties": specs, "additionalProperties": false, "description": "按类别填写，数值也用字符串"},
 		"warranty_months": map[string]any{"type": "integer", "minimum": 0, "maximum": 1200},
 	}
@@ -169,5 +170,19 @@ func partChangeSchema() map[string]any {
 		"part":     map[string]any{"type": "object", "properties": fields, "required": []string{"category", "state"}, "additionalProperties": false},
 		"quantity": map[string]any{"type": "integer", "minimum": 1, "maximum": 99, "description": "仅创建时必填"},
 		"purchase": map[string]any{"type": "object", "description": "整套共享，日期 YYYY-MM-DD，实付总额用十进制字符串并提供三位大写币种", "properties": map[string]any{"date": text, "amount": text, "currency": text}, "additionalProperties": false},
+	}}
+}
+
+func moveSchema() map[string]any {
+	text := map[string]string{"type": "string"}
+	rev := map[string]any{"type": "integer", "minimum": 1}
+	move := map[string]any{"type": "object", "additionalProperties": false, "required": []string{"id", "rev", "state"}, "properties": map[string]any{
+		"id": text, "rev": rev, "state": map[string]any{"type": "string", "enum": []string{"installed", "idle", "repair", "retired"}},
+		"slot": text, "storage": text, "host_id": text,
+	}}
+	return map[string]any{"type": "object", "additionalProperties": false, "required": []string{"moves"}, "properties": map[string]any{
+		"moves":       map[string]any{"type": "array", "items": move},
+		"host_revs":   map[string]any{"type": "object", "additionalProperties": rev},
+		"retire_host": text,
 	}}
 }

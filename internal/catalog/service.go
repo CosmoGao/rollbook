@@ -266,6 +266,9 @@ func (s Service) applyUpdate(ctx context.Context, tx *sql.Tx, id string, rev int
 		return o, e
 	}
 	if o.Type == "host" {
+		if e = validateHardwareHost(ctx, tx, o); e != nil {
+			return o, e
+		}
 		if e = validateHostIPs(ctx, tx, o.ID, str(o.Fields["location_id"])); e != nil {
 			return o, e
 		}
@@ -735,10 +738,10 @@ func (s Service) Review(ctx context.Context, p auth.Principal, changeID string, 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	next := "已驳回"
 	if approve {
-		if (objectType == "part") != (action == "save_part") {
+		if action != "move_parts" && (objectType == "part") != (action == "save_part") {
 			return Object{}, ErrInvalid
 		}
-		if action != "create" && action != "save_part" {
+		if action != "create" && action != "save_part" && action != "move_parts" {
 			o, e = get(ctx, tx, id)
 			if e != nil {
 				return Object{}, e
@@ -770,11 +773,24 @@ func (s Service) Review(ctx context.Context, p auth.Principal, changeID string, 
 			}
 		}
 		switch action {
+		case "move_parts":
+			var batch MoveBatch
+			if err := decodePartJSON([]byte(diff), &batch); err != nil {
+				return Object{}, err
+			}
+			target, typ, base := batch.target()
+			if target != id || typ != objectType || base != rev {
+				return Object{}, ErrInvalid
+			}
+			if err := applyMoves(ctx, tx, batch, p.Login, reason); err != nil {
+				return Object{}, err
+			}
+			o = Object{ID: id, Type: typ, Rev: rev + 1}
 		case "save_part":
 			if !reasonOK(reason) {
 				return Object{}, ErrInvalid
 			}
-			item, _, err := applyPart(ctx, tx, id, rev, []byte(diff), false)
+			item, _, err := applyPart(ctx, tx, id, rev, []byte(diff), false, reason)
 			if err != nil {
 				return Object{}, err
 			}
@@ -870,6 +886,13 @@ func (s Service) Review(ctx context.Context, p auth.Principal, changeID string, 
 
 func referencedBy(ctx context.Context, tx *sql.Tx, id string) error {
 	refs := []string{}
+	var ref string
+	err := tx.QueryRowContext(ctx, "SELECT part_id FROM part_moves WHERE host_id=? UNION ALL SELECT id FROM host_retirements WHERE id=? LIMIT 1", id, id).Scan(&ref)
+	if err == nil {
+		refs = append(refs, ref)
+	} else if err != sql.ErrNoRows {
+		return err
+	}
 	for typ, table := range tables {
 		if typ == "change" || typ == "context" {
 			continue

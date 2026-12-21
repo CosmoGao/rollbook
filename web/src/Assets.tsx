@@ -15,6 +15,7 @@ type Asset = {
   type: string;
   name: string;
   status?: string;
+  retired_at?: string;
   site_id?: string;
   site_name?: string;
   primary_ip?: string;
@@ -293,9 +294,9 @@ function Assets({
   if (isPart)
     return (
       <>
-        <PartsHeading api={api} en={en} />
+        <PartsHeading api={api} en={en} onOpen={onOpen} />
         {typeBar}
-        <Parts api={api} en={en} />
+        <Parts api={api} en={en} onOpen={onOpen} />
       </>
     );
 
@@ -496,7 +497,7 @@ function Assets({
                   )}
                 </td>
                 <td className="asset-status-cell" data-label={colHeaders[4]}>
-                  <StatusBadge status={statusValue} label={statusText} />
+                  <StatusBadge status={statusValue} label={item.retired_at ? (en ? 'Retired' : '已退役') : statusText} />
                 </td>
               </tr>
             );

@@ -42,7 +42,7 @@ description: 查询和维护 Rollbook 清册中的硬件配件、站点、主机
 
 修改先调用 `list_parts` 获取当前 `id` 和 `rev`，放入请求顶层。移除 `quantity`，以最新的完整 `part` 为基础修改，省略的单件字段会被清空。仅在要修改整笔采购时传完整 `change.purchase`，这会影响同套所有成员。遇到冲突先重读。提议级 Key 始终待审批，直接写 Key 可显式传 `propose: true` 请求审批。只读 Key 不能写。
 
-`part.category` 和 `part.state` 必填，状态使用 `idle`、`repair`、`retired`。可选 `brand`、`model`、`serial`、`storage`、`warranty_months`、`warranty_until`、`replace_on`、`replace_reason`。日期用 `YYYY-MM-DD`，明确截止日优先，否则按采购日加月并取目标月同日或月末，缺依据时保留未知。实付用至多两位小数的非负字符串并附三位大写币种，未知留空，免费填 `"0"`。
+`part.category` 和 `part.state` 必填，建档状态使用 `idle`、`repair`、`retired`。可选 `brand`、`model`、`serial`、`storage`、`warranty_months`、`warranty_until`、`replace_on`、`replace_reason`。日期用 `YYYY-MM-DD`，明确截止日优先，否则按采购日加月并取目标月同日或月末，缺依据时保留未知。实付用至多两位小数的非负字符串并附三位大写币种，未知留空，免费填 `"0"`。
 
 | 类别 | 可选 `part.specs` 键，值均为字符串 |
 | --- | --- |
@@ -54,6 +54,30 @@ description: 查询和维护 Rollbook 清册中的硬件配件、站点、主机
 | `other` | `description`，可登记显卡、网卡、阵列卡等 |
 
 容量、速率、额定功率、核心和线程数填正整数。主板槽数和接口数允许零。`ecc` 和 `redundant` 填 `yes` 或 `no`。
+
+### 装拆与移装
+
+1. 用 `list_parts(host_id)` 或 `rollbook parts --host host:old` 查装机明细。单件历史用 `list_parts(id)` 或 `rollbook parts --id part:012345abcdef-01`，返回的 `history` 按新到旧排列。已装件顶层的 `host_id`、`host_name`、`host_rev` 和可选 `slot` 表示当前位置。
+2. 用 `get_asset` 核实原设备和目标设备的最新版本。只可装入在用实体设备。不要给虚拟机、LXC 或容器装配件，不创建宿主依赖。已装件用 `save_part` 编辑资料时须保留 `installed` 和原类别。
+3. `move_parts`、`POST /api/parts/moves` 和 `rollbook move-parts @request.json` 使用相同请求。以下虚构示例把硬盘移到新 NAS，并将另一件拆下入库。实际提交前从清册读取编号和修订号。
+
+```json
+{
+  "reason": "NAS 换机，迁移一块盘并保留一块备件",
+  "propose": true,
+  "change": {
+    "host_revs": {"host:old": 7, "host:new": 2},
+    "moves": [
+      {"id": "part:012345abcdef-01", "rev": 3, "state": "installed", "host_id": "host:new", "slot": "Bay1"},
+      {"id": "part:012345abcdef-02", "rev": 2, "state": "idle", "storage": "备件柜 B2"}
+    ]
+  }
+}
+```
+
+`installed` 表示装入、移装或原机沿用，须给出目标 `host_id`，槽位未知时省略。空槽位可并存。同设备已填写槽位不能重复。其他去向用 `idle`（拆下或返库）、`repair`（送修）、`retired`（永久退役），可在 `storage` 中写存放地点或去向。送修后先返库才可装机。退役不可恢复。每件只提交一次，版本或槽位冲突时整批不生效，重读后重新核对。
+
+更换主板时提交旧板、新板和所有已装件的去向，逐件与用户确认沿用件槽位。临时停用使用网页预览和恢复。整机永久退役须先核对服务及 IP，另在 `change` 内填写 `retire_host` 和对应版本，把所有已装件明确移出，空机传 `moves: []`。整机退役不会自动释放 IP 或停用关联服务，所有 Key 发起的整机退役都需网页审批。
 
 ## MCP 资源与提示
 

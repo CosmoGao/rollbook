@@ -17,6 +17,8 @@ import (
 )
 
 type Object struct {
+	RetiredAt        string `json:"retired_at,omitempty"`
+	RetirementReason string `json:"retirement_reason,omitempty"`
 	search.Summary
 	ID         string         `json:"id"`
 	Type       string         `json:"type"`
@@ -108,7 +110,7 @@ func (s Store) createTx(ctx context.Context, tx *sql.Tx, o Object, actor string,
 	if actor == "" {
 		return o, ErrInvalid
 	}
-	if o.Rev != 0 || !o.CreatedAt.IsZero() || !o.UpdatedAt.IsZero() {
+	if o.RetiredAt != "" || o.RetirementReason != "" || o.Rev != 0 || !o.CreatedAt.IsZero() || !o.UpdatedAt.IsZero() {
 		return o, invalidField("object", "审计字段由服务端生成", "省略 rev 和时间字段")
 	}
 	if o.Fields == nil {
@@ -526,7 +528,10 @@ func get(ctx context.Context, q rowQuerier, id string) (Object, error) {
 	var aliases, tags, created, updated string
 	var verified sql.NullString
 	var verifiedBy sql.NullString
-	err := q.QueryRowContext(ctx, `SELECT id,type,name,aliases_json,tags_json,status,source,confidence,verified_at,verified_by,rev,created_at,created_by,updated_at,updated_by FROM objects WHERE id=?`, id).Scan(&o.ID, &o.Type, &o.Name, &aliases, &tags, &o.Status, &o.Source, &o.Confidence, &verified, &verifiedBy, &o.Rev, &created, &o.CreatedBy, &updated, &o.UpdatedBy)
+	err := q.QueryRowContext(ctx, `SELECT id,type,name,aliases_json,tags_json,status,source,confidence,verified_at,verified_by,rev,created_at,created_by,updated_at,updated_by,
+ coalesce((SELECT retired_at FROM host_retirements WHERE id=objects.id),''),
+ coalesce((SELECT reason FROM host_retirements WHERE id=objects.id),'')
+ FROM objects WHERE id=?`, id).Scan(&o.ID, &o.Type, &o.Name, &aliases, &tags, &o.Status, &o.Source, &o.Confidence, &verified, &verifiedBy, &o.Rev, &created, &o.CreatedBy, &updated, &o.UpdatedBy, &o.RetiredAt, &o.RetirementReason)
 	if err != nil {
 		return o, err
 	}

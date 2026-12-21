@@ -8,7 +8,11 @@ Open **Assets → Hardware parts** to register individual HDDs, SSDs, memory mod
 
 Find parts by ID or model in global search. Use `GET /api/parts?q=DDR5` or `rollbook parts DDR5` to look up a part and its revision. MCP exposes `list_parts` and `save_part`. Send the same request to `POST /api/parts` or `rollbook save-part @request.json`. See the [kit example](skills/rollbook/SKILL.md#硬件配件). An explicit warranty end date wins. Otherwise add calendar months to the purchase date, clamping to the last day of the target month. Missing inputs leave expiry unknown.
 
-Migration `019_parts.sql` is forward-only. Stop the service and snapshot the data and backup volumes before upgrading. Catalog and full YAML backups preserve purchases and units. Restoring a legacy backup without either table clears current parts and purchases.
+Open **Manage parts** on a physical device to install stock or replace just PSU1 while leaving PSU2 in place. Select a part to see its current location, shared purchase and movement history. **Replace board** asks for the old board's destination and a slot check for each retained part. The device ID, IPs and services stay unchanged.
+
+Temporary shutdown keeps parts installed. Permanent retirement requires an explicit destination for every part. Use the offline preview first if you need to release IPs or deactivate related services. Query installations with `rollbook parts --host host:nas` and history with `rollbook parts --id <part-id>`. Use MCP `move_parts` or `rollbook move-parts @request.json` to [propose a transfer](skills/rollbook/SKILL.md#装拆与移装).
+
+Migrations `019_parts.sql` and `020_part_moves.sql` are forward-only. Stop the service and snapshot the data and backup volumes before upgrading. Catalog and full YAML backups preserve purchases, units, movement history and device retirements. Restoring a legacy backup clears data in tables absent from that backup.
 
 ## v0.15.0 unified settings and UI refresh
 
