@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 
 // 复用配件用例的真实服务、网页会话和提议级 CLI。
-module.exports = async function checkMoves({ page, base, headers, post, button, cli, shot }) {
+module.exports = async function checkMoves({ t, page, base, headers, post, button, cli, shot, tabTo, confirmDiscard }) {
   const send = async (path, data) => {
     const res = await page.request.post(base + path, { headers, data });
     assert.equal(res.status(), 200, await res.text());
@@ -50,6 +50,32 @@ module.exports = async function checkMoves({ page, base, headers, post, button, 
   };
   const closed = () => dialog.waitFor({ state: 'detached' });
   await page.setViewportSize({ width: 1440, height: 900 });
+  for (const entry of ['单件', '设备']) {
+    for (const action of ['继续编辑', 'Escape']) {
+      await t.test(entry + '装拆取消放弃后保留光标和选区 · ' + action, async () => {
+        if (entry === '单件') {
+          await gotoPart(ssd.id);
+          await button('装拆与流转').press('Enter');
+        } else {
+          await page.goto(base + '/assets/hosts');
+          await page.locator('.tree-row').filter({ hasText: '工作站' }).getByRole('button', { name: /查看/ }).press('Enter');
+          await button('装拆配件').press('Enter');
+        }
+        const reason = input('reason');
+        await tabTo(reason);
+        await page.keyboard.type('Rack-A');
+        await confirmDiscard(action, '.move-dialog');
+        // 确认框消失后直接续写，避免定位器自动恢复焦点。
+        await page.keyboard.type('32');
+        assert.equal(await reason.inputValue(), 'Rack-A32');
+        assert.ok(await reason.evaluate((e) => e === document.activeElement));
+        await page.keyboard.press(action === 'Escape' ? 'ArrowLeft' : 'Shift+ArrowLeft');
+        await confirmDiscard(action, '.move-dialog');
+        await page.keyboard.type('9');
+        assert.equal(await reason.inputValue(), action === 'Escape' ? 'Rack-A392' : 'Rack-A39');
+      });
+    }
+  }
   await gotoPart(ssd.id);
   await button('装拆与流转').press('Enter');
   await input('action').waitFor();

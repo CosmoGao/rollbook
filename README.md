@@ -10,7 +10,7 @@ Rollbook 是面向家庭与小企业的自建服务和资产清册。请只在�
 
 从实体设备详情打开「装拆配件」，可以把库存件装入空槽，也可以在一笔操作中更换 PSU1，保持 PSU2 不变。点击编号查看单件的当前位置、原采购与流转历史。换板时选新板并逐件核对旧板去向和沿用件槽位，原设备 ID、IP 和服务保持不变。
 
-临时停用保留装机关系。整机退役不可恢复，须先逐件确认移装、入库、送修或退役。需要释放 IP 或停用相关服务时先走停用预览。Agent 可用 `rollbook parts --host host:nas` 查装机明细，用 `rollbook parts --id <配件编号>` 查历史，通过 `move_parts` 或 `rollbook move-parts @request.json` 提交[移装提议](skills/rollbook/SKILL.md#装拆与移装)。
+临时停用保留装机关系。整机退役不可恢复，须先逐件确认移装、入库、送修或退役。需要释放 IP 或停用相关服务时先走停用预览。待审流转或装拆历史引用的设备不能删除。Agent 可用 `rollbook parts --host host:nas` 查装机明细，用 `rollbook parts --id <配件编号>` 查历史，通过 `move_parts` 或 `rollbook move-parts @request.json` 提交[移装提议](skills/rollbook/SKILL.md#装拆与移装)。
 
 升级到此代码会执行前向迁移 `019_parts.sql` 和 `020_part_moves.sql`。升级前停服并保留完整数据卷和备份卷快照。清册和完整 YAML 均包含实物、采购、流转历史和退役记录。恢复旧备份时，缺省的台账按空表处理，会清空对应的现有数据。
 

@@ -10,6 +10,7 @@ import { openConfirm } from './components/ui/dialog-service';
 import { showToast } from './components/ui/toast';
 import { queryClient } from './lib/query-client';
 import { categories, states, specs, partLabel, partValue } from './part-fields';
+import { confirmPartDiscard } from './part-dialog';
 
 type API = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Data = {
@@ -294,28 +295,11 @@ function PartDialog({ api, en, id, close, onOpen }: Props & OpenHost & { id: str
   const dismiss = async () => {
     if (busy || confirming.current) return;
     if (dirty) {
-      // 确认框会临时接管焦点，继续编辑时保留原控件和选区。
-      const field = document.activeElement;
-      const input = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field : null;
-      const start = input?.selectionStart;
-      const end = input?.selectionEnd;
-      const direction = input?.selectionDirection;
       // 内层对话框接管键盘前，连续按 Esc 也只请求一次确认。
       confirming.current = true;
-      const discard = await openConfirm({
-        title: en ? 'Discard unsaved changes?' : '放弃未保存的修改？',
-        confirmLabel: en ? 'Discard' : '放弃修改',
-        cancelLabel: en ? 'Keep editing' : '继续编辑',
-      });
+      const discard = await confirmPartDiscard(en);
       confirming.current = false;
-      if (!discard) {
-        if (!(field instanceof HTMLElement) || !field.isConnected) return;
-        field.focus();
-        if (start != null && end != null) {
-          input?.setSelectionRange(start, end, direction ?? undefined);
-        }
-        return;
-      }
+      if (!discard) return;
     }
     if (editing && item) {
       setEditing(false);

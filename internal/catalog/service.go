@@ -887,7 +887,13 @@ func (s Service) Review(ctx context.Context, p auth.Principal, changeID string, 
 func referencedBy(ctx context.Context, tx *sql.Tx, id string) error {
 	refs := []string{}
 	var ref string
-	err := tx.QueryRowContext(ctx, "SELECT part_id FROM part_moves WHERE host_id=? UNION ALL SELECT id FROM host_retirements WHERE id=? LIMIT 1", id, id).Scan(&ref)
+	// 待审流转尚未写入历史。host_revs 已核对所有来源、目标和退役设备，
+	// 在审批或驳回前禁止删除，避免同编号、同版本的新设备承接旧提议。
+	err := tx.QueryRowContext(ctx, `SELECT part_id FROM part_moves WHERE host_id=?1
+ UNION ALL SELECT id FROM host_retirements WHERE id=?1
+ UNION ALL SELECT id FROM changes WHERE action='move_parts' AND state='待确认'
+ AND EXISTS (SELECT 1 FROM json_each(diff_json,'$.host_revs') WHERE key=?1)
+ LIMIT 1`, id).Scan(&ref)
 	if err == nil {
 		refs = append(refs, ref)
 	} else if err != sql.ErrNoRows {

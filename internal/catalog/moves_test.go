@@ -479,3 +479,60 @@ func TestMoveRetirementApproval(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestMovePendingHostReferences(t *testing.T) {
+	for _, op := range []string{"移装", "空机退役"} {
+		t.Run(op, func(t *testing.T) {
+			b := hardware(t)
+			p := b.kit("hdd", 1)[0]
+			b.submit(nil, "", install(p, oldHost, "Bay1"))
+			p = b.read(p)
+			key := auth.Principal{Level: auth.Propose, KeyID: "inventory", KeyName: "inventory"}
+			// 先产生删除申请，验证批准时也会重查此后新增的引用。
+			deletion, err := b.ProposeDelete(b.ctx, key, newHost, 1, "撤销建档", "rest")
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw := b.batch("", install(p, newHost, "Bay2"))
+			if op == "空机退役" {
+				raw = b.batch(newHost, []catalog.Move{}...)
+			}
+			pending, err := b.MoveParts(b.ctx, key, raw, op, "rest", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			change := pending.(map[string]string)["id"]
+			check := func(err error) {
+				t.Helper()
+				var invalid *catalog.ValidationError
+				if !errors.As(err, &invalid) || len(invalid.Fields) != 1 || !reflect.DeepEqual(invalid.Fields[0].References, []string{change}) {
+					t.Fatal("应列出阻止删除的待审提议", err)
+				}
+			}
+			check(b.DeleteAsset(b.ctx, b.user, newHost, 1, "直接删除"))
+			_, err = b.ProposeDelete(b.ctx, key, newHost, 1, "再次申请删除", "rest")
+			check(err)
+			_, err = b.Review(b.ctx, b.user, deletion, true)
+			check(err)
+			h, err := b.Store.Get(b.ctx, newHost)
+			if err != nil || h.Rev != 1 || h.RetiredAt != "" || !reflect.DeepEqual(b.read(p), p) {
+				t.Fatal("待审期间设备或配件被修改", h, err)
+			}
+			// 驳回后解除引用，原删除申请可生效。旧提议不能再作用于同编号的新设备。
+			if _, err = b.Review(b.ctx, b.user, change, false); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = b.Review(b.ctx, b.user, deletion, true); err != nil {
+				t.Fatal(err)
+			}
+			b.asset(newHost, "host", map[string]any{"kind": "NAS", "location_id": "location:site"})
+			if _, err = b.Review(b.ctx, b.user, change, true); !errors.Is(err, catalog.ErrConflict) {
+				t.Fatal("已驳回提议被重复批准", err)
+			}
+			h, err = b.Store.Get(b.ctx, newHost)
+			if err != nil || h.Rev != 1 || h.RetiredAt != "" || !reflect.DeepEqual(b.read(p), p) {
+				t.Fatal("重建设备继承了旧提议", h, err)
+			}
+		})
+	}
+}

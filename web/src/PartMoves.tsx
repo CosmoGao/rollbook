@@ -6,6 +6,7 @@ import { showToast } from './components/ui/toast';
 import { formatDateTime } from './lib/format';
 import { queryClient } from './lib/query-client';
 import { partLabel } from './part-fields';
+import { confirmPartDiscard } from './part-dialog';
 import type { Part } from './Parts';
 
 type API = <T>(path: string, options?: RequestInit) => Promise<T>;
@@ -183,11 +184,7 @@ export function MoveDialog({ api, en, host, mode, items, close, saved }: DialogP
     if (busy || confirming.current) return;
     if (dirty) {
       confirming.current = true;
-      const ok = await openConfirm({
-        title: t('放弃未保存的修改？', 'Discard unsaved changes?'),
-        confirmLabel: t('放弃修改', 'Discard'),
-        cancelLabel: t('继续编辑', 'Keep editing'),
-      });
+      const ok = await confirmPartDiscard(en);
       confirming.current = false;
       if (!ok) return;
     }

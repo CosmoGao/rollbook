@@ -10,7 +10,7 @@ Find parts by ID or model in global search. Use `GET /api/parts?q=DDR5` or `roll
 
 Open **Manage parts** on a physical device to install stock or replace just PSU1 while leaving PSU2 in place. Select a part to see its current location, shared purchase and movement history. **Replace board** asks for the old board's destination and a slot check for each retained part. The device ID, IPs and services stay unchanged.
 
-Temporary shutdown keeps parts installed. Permanent retirement requires an explicit destination for every part. Use the offline preview first if you need to release IPs or deactivate related services. Query installations with `rollbook parts --host host:nas` and history with `rollbook parts --id <part-id>`. Use MCP `move_parts` or `rollbook move-parts @request.json` to [propose a transfer](skills/rollbook/SKILL.md#装拆与移装).
+Temporary shutdown keeps parts installed. Permanent retirement requires an explicit destination for every part. Use the offline preview first if you need to release IPs or deactivate related services. You cannot delete a device referenced by a pending move or movement history. Query installations with `rollbook parts --host host:nas` and history with `rollbook parts --id <part-id>`. Use MCP `move_parts` or `rollbook move-parts @request.json` to [propose a transfer](skills/rollbook/SKILL.md#装拆与移装).
 
 Migrations `019_parts.sql` and `020_part_moves.sql` are forward-only. Stop the service and snapshot the data and backup volumes before upgrading. Catalog and full YAML backups preserve purchases, units, movement history and device retirements. Restoring a legacy backup clears data in tables absent from that backup.
 

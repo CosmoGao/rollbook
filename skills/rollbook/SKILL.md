@@ -79,6 +79,8 @@ description: 查询和维护 Rollbook 清册中的硬件配件、站点、主机
 
 更换主板时提交旧板、新板和所有已装件的去向，逐件与用户确认沿用件槽位。临时停用使用网页预览和恢复。整机永久退役须先核对服务及 IP，另在 `change` 内填写 `retire_host` 和对应版本，把所有已装件明确移出，空机传 `moves: []`。整机退役不会自动释放 IP 或停用关联服务，所有 Key 发起的整机退役都需网页审批。
 
+待审流转会阻止删除相关设备。若删除被拒绝，按返回的引用编号在网页核对待审提议。驳回会解除该提议的引用，已生效的装拆历史仍会阻止删除。
+
 ## MCP 资源与提示
 
 - 使用 `resources/list` 获取固定资源 `rollbook://rules`（使用规则）；`resources/templates/list` 获取参数化 URI：`rollbook://sites/{id}`（站点概览）和 `rollbook://services/{id}`（服务全貌）。先用 `search` 确认对象 ID，再以实际 ID 调 `resources/read`。两个对象资源返回 `application/json` 文本，可解析为原有 `get_site`、`get_service` 结果；不要把 URI 模板中的 `{id}` 原样提交。
