@@ -25,6 +25,8 @@ rollbook monitors --location-id location:desk --state idle --resolution 4K --int
 
 返回 `items` 中的 `fields.monitor` 保存单屏参数，`warranty_expires` 是只读推算结果。4K 指 3840 × 2160，功率下限包含等值。无功率记录时不命中任何下限。不要按同型号或接口名称推测功率。闲置查询排除停用和计划中的设备。
 
+无 IP 的设备可在未归属站点的现有位置补录、编辑和移位，保留有效的 `location_id` 即可。已有 IP 时，须核对新位置所属站点及匹配网段。
+
 新建走 `create`，对象类型为 `host`，提供名称、编号、位置、类别、`monitor`、`base_rev=0` 和原因。显示器不填 `parent_host_id`，不作为装机目标或服务宿主。补录先用 `get_asset` 确认原类别为「其他设备」、核对具体实物并得到最新 `rev`，再调用 `propose_change` 或 `POST /api/changes/proposals`。若有待确认的配件流转，向用户说明返回的提议 ID，等网页处理后重新核对设备和版本。以下示例仅补录参数，原位置、型号和标签保持不变。
 
 ```json

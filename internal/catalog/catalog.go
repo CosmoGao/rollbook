@@ -248,6 +248,9 @@ func validate(ctx context.Context, tx *sql.Tx, o *Object) error {
 		if !valid {
 			return invalidField("fields.kind", "设备类别无效", strings.Join(hostKinds, "、"))
 		}
+		if str(o.Fields["location_id"]) == "" {
+			return invalidField("fields.location_id", "必填字段缺失", "location")
+		}
 	}
 	allowed := map[string]bool{}
 	for _, c := range EditableFields(o.Type) {

@@ -16,7 +16,7 @@ Temporary shutdown keeps parts installed. Permanent retirement requires an expli
 
 In **Assets → Devices & hosts**, create a monitor or edit an **Other device** and explicitly select **Monitor**. The original ID, model, location, aliases, tags, notes and audit trail stay with the device. A monitor needs no computer, OS, IP or management URL. Edit its location and usage as it moves. Track its purchase date, amount paid, currency, warranty and planned replacement date and reason.
 
-Review any pending part moves for the device before converting it. Devices with a part installation history cannot become monitors. Select **Unassigned site** to filter by a specific location outside a site.
+Review any pending part moves for the device before converting it. Devices with a part installation history cannot become monitors. Select **Unassigned site** to filter by a specific location outside a site. You can convert, edit and move devices without IP addresses there. Devices with IP addresses require a location in a site with matching networks.
 
 Select **Monitor**, a location, **Idle**, **4K UHD** and **USB-C**. Enter `65` as minimum USB-C power. Each result shows its own refresh rate and power. Leave unknown power blank and use `0` for confirmed zero output. Use MCP `list_monitors` or `rollbook monitors --state idle --resolution 4K --interface USB-C --min-usb-c-watts 65`. See the [proposal example](skills/rollbook/SKILL.md#显示器).
 

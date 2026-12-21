@@ -70,6 +70,57 @@ test('显示器的具体位置与站点筛选一致，切换站点清空旧位�
     }
   }));
 
+test('没有站点和 IP 时仍可从筛选结果编辑显示器并移位', () =>
+  withService(process.env.ROLLBOOK_MONITOR_SHOTS, async ({ page, base, headers, button, shot }) => {
+    const create = assetCreator(page, base, headers);
+    await create('location:a', '书桌甲', { kind: '桌面' });
+    await create('location:b', '书桌乙', { kind: '桌面' });
+    await page.goto(base + '/assets');
+    const edit = async (id, field, value, reason) => {
+      await button('编辑').press('Enter');
+      await page.locator('#asset-field-' + field).selectOption(value);
+      await page.locator('#asset-field-reason').fill(reason);
+      const saved = page.waitForResponse((r) => r.request().method() === 'PATCH');
+      await button('保存修改').press('Enter');
+      const response = await saved;
+      assert.equal(response.status(), 200, await response.text());
+      await page.locator('.asset-form').waitFor({ state: 'detached' });
+      const current = await page.request.get(base + '/api/assets/' + id);
+      const { rev, fields } = await current.json();
+      return [rev, fields.location_id, fields.monitor.state, fields.monitor.usb_c_watts];
+    };
+    for (const [width, height, theme] of [
+      [1440, 900, 'light'],
+      [390, 844, 'dark'],
+    ]) {
+      const id = 'host:panel-' + width;
+      await create(id, '备用屏幕', {
+        kind: '显示器',
+        location_id: 'location:a',
+        monitor: { state: 'idle', interfaces: ['USB-C'], usb_c_watts: 65 },
+      });
+      await page.setViewportSize({ width, height });
+      await page.evaluate((value) => localStorage.setItem('rollbook.theme', value), theme);
+      await page.reload();
+      await page.getByRole('tab', { name: /站点/ }).press('ArrowRight');
+      await page.getByLabel('设备类别').selectOption('显示器');
+      await page.getByLabel('站点', { exact: true }).selectOption({ label: '未归属站点' });
+      await page.getByLabel('具体位置').selectOption('location:a');
+      await page.locator('tbody tr:only-child').filter({ hasText: '书桌甲' }).press('Enter');
+      assert.deepEqual(await edit(id, 'state', 'in_use', '启用屏幕'), [2, 'location:a', 'in_use', 65]);
+      await page.getByText('使用中', { exact: true }).first().waitFor();
+      await shot('unassigned-save-' + theme + '-' + width + 'x' + height);
+      assert.deepEqual(await edit(id, 'location_id', 'location:b', '移到书桌乙'), [
+        3,
+        'location:b',
+        'in_use',
+        65,
+      ]);
+      await page.locator('.detail-breadcrumb').getByText('书桌乙').waitFor();
+      await shot('unassigned-move-' + theme + '-' + width + 'x' + height);
+    }
+  }));
+
 test('独立显示器建档、补录、筛选和审批', { timeout: 120000 }, () =>
   withService(
     process.env.ROLLBOOK_MONITOR_SHOTS,

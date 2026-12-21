@@ -392,3 +392,84 @@ func TestMonitorEditAndPartialMove(t *testing.T) {
 		t.Fatal(items, err)
 	}
 }
+
+func TestMonitorUnassignedLocation(t *testing.T) {
+	b := hardware(t)
+	for _, desk := range []string{"location:a", "location:b"} {
+		b.asset(desk, "location", map[string]any{"kind": "桌面"})
+	}
+	agent := auth.Principal{Level: auth.Propose, KeyID: "inventory", KeyName: "inventory"}
+	for _, id := range []string{"host:direct", "host:proposed"} {
+		b.asset(id, "host", map[string]any{"kind": "其他设备", "location_id": "location:a", "model": "U27"})
+		convert := catalog.Patch{Fields: map[string]any{"kind": "显示器", "monitor": monitorFields(65, 60)["monitor"]}}
+		if id == "host:proposed" {
+			change, err := b.Propose(b.ctx, agent, id, 1, convert, "核对屏幕", "mcp")
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, err := b.Store.Get(b.ctx, id)
+			if err != nil || before.Rev != 1 || before.Fields["kind"] != "其他设备" {
+				t.Fatal("补录提前生效", before, err)
+			}
+			if _, err = b.Review(b.ctx, b.user, change, true); err != nil {
+				t.Fatal(err)
+			}
+		} else if _, err := b.Update(b.ctx, b.user, id, 1, convert, "补录", "web"); err != nil {
+			t.Fatal(err)
+		}
+		edit := catalog.Patch{Fields: map[string]any{"monitor": monitorFields(90, 144)["monitor"]}}
+		if _, err := b.Update(b.ctx, b.user, id, 2, edit, "核对参数", "web"); err != nil {
+			t.Fatal(err)
+		}
+		move := catalog.Patch{Fields: map[string]any{"location_id": "location:b"}}
+		if _, err := b.Update(b.ctx, b.user, id, 3, move, "换桌", "rest"); err != nil {
+			t.Fatal(err)
+		}
+		h, err := b.Store.Get(b.ctx, id)
+		if err != nil || h.Rev != 4 || h.Fields["location_id"] != "location:b" || h.Fields["model"] != "U27" ||
+			h.Fields["monitor"].(map[string]any)["usb_c_watts"] != float64(90) {
+			t.Fatal(h, err)
+		}
+	}
+}
+
+func TestMonitorLocationGuards(t *testing.T) {
+	b := hardware(t)
+	const id = "host:panel"
+	b.asset(id, "host", monitorFields(65, 60))
+	b.asset("location:desk", "location", map[string]any{"kind": "桌面"})
+	move := func(location any) catalog.Patch {
+		return catalog.Patch{Fields: map[string]any{"location_id": location}}
+	}
+	checkRejected := func(err error) {
+		t.Helper()
+		var invalid *catalog.ValidationError
+		if !errors.As(err, &invalid) || len(invalid.Fields) != 1 || invalid.Fields[0].Field != "fields.location_id" {
+			t.Fatal("应提示位置字段错误", err)
+		}
+		h, err := b.Store.Get(b.ctx, id)
+		if err != nil || h.Rev != 1 || h.Fields["location_id"] != "location:site" {
+			t.Fatal("拒绝移位后设备被修改", h, err)
+		}
+	}
+	for _, bad := range []any{nil, "", "location:missing", oldHost} {
+		_, err := b.Update(b.ctx, b.user, id, 1, move(bad), "无效位置", "rest")
+		checkRejected(err)
+	}
+	// 提议后新增 IP 不改变设备版本，批准时必须按当时的 IP 重新检查站点。
+	agent := auth.Principal{Level: auth.Propose, KeyID: "inventory", KeyName: "inventory"}
+	change, err := b.Propose(b.ctx, agent, id, 1, move("location:desk"), "移位", "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.asset("network:demo", "network", map[string]any{"location_id": "location:site", "cidr": "192.0.2.0/24"})
+	b.asset("ip:demo", "ip", map[string]any{"host_id": id, "address": "192.0.2.5"})
+	_, err = b.Review(b.ctx, b.user, change, true)
+	checkRejected(err)
+	_, err = b.Update(b.ctx, b.user, id, 1, move("location:desk"), "直接移位", "web")
+	checkRejected(err)
+	ip, err := b.Store.Get(b.ctx, "ip:demo")
+	if err != nil || ip.Fields["network_id"] != "network:demo" {
+		t.Fatal(ip, err)
+	}
+}

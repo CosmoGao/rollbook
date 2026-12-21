@@ -101,6 +101,7 @@ var reasonMessages = map[string]string{
 	"请选择有效且不重复的接口":            "Choose valid, distinct interfaces",
 	"供电功率须为非负整数，正值需选择 USB-C":  "Enter whole watts, zero or higher. Select USB-C for positive power",
 	"显示器不能建立宿主关系":             "A monitor cannot have or be a host",
+	"有 IP 的设备必须选择站点内的位置":      "Choose a location within a site for a device with an IP address",
 	"仅显示器可填写屏幕参数":             "Only monitors can have display specifications",
 	"仅可将其他设备补录为显示器":           "Only Other devices can be converted to monitors",
 	"请先处理该设备待确认的配件流转提议":       "Resolve the pending part move for this device first",

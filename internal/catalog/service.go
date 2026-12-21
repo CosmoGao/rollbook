@@ -384,13 +384,6 @@ func (s Service) applyUpdate(ctx context.Context, tx *sql.Tx, id string, rev int
 }
 
 func validateHostIPs(ctx context.Context, tx *sql.Tx, hostID, locationID string) error {
-	var site string
-	if err := tx.QueryRowContext(ctx, `WITH RECURSIVE parents(id,parent_id,kind) AS (
- SELECT id,parent_id,kind FROM locations WHERE id=?
- UNION ALL SELECT l.id,l.parent_id,l.kind FROM locations l JOIN parents p ON p.parent_id=l.id
- ) SELECT id FROM parents WHERE kind='站点' LIMIT 1`, locationID).Scan(&site); err != nil {
-		return fmt.Errorf("location_id: %w", err)
-	}
 	rows, err := tx.QueryContext(ctx, `SELECT id,address FROM ips WHERE host_id=?`, hostID)
 	if err != nil {
 		return err
@@ -407,6 +400,21 @@ func validateHostIPs(ctx context.Context, tx *sql.Tx, hostID, locationID string)
 	}
 	err = rows.Err()
 	rows.Close()
+	if err != nil {
+		return err
+	}
+	// validate 已核对位置引用。只有需要匹配 IP 网段时才要求位置归属站点。
+	if len(ips) == 0 {
+		return nil
+	}
+	var site string
+	err = tx.QueryRowContext(ctx, `WITH RECURSIVE parents(id,parent_id,kind) AS (
+ SELECT id,parent_id,kind FROM locations WHERE id=?
+ UNION ALL SELECT l.id,l.parent_id,l.kind FROM locations l JOIN parents p ON p.parent_id=l.id
+ ) SELECT id FROM parents WHERE kind='站点' LIMIT 1`, locationID).Scan(&site)
+	if err == sql.ErrNoRows {
+		return invalidField("fields.location_id", "有 IP 的设备必须选择站点内的位置", "")
+	}
 	if err != nil {
 		return err
 	}
