@@ -1,0 +1,92 @@
+@layer components {
+  .monitor-filters,
+  .monitor-interfaces {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+    min-width: 0;
+  }
+  .monitor-interfaces {
+    grid-column: 1 / -1;
+    gap: var(--space-1) var(--space-4);
+  }
+  .monitor-filters label,
+  .asset-form .monitor-interfaces label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-h);
+    margin: 0;
+  }
+  .monitor-interfaces input[type='checkbox'] {
+    width: var(--space-4);
+    height: var(--space-4);
+    min-height: 0;
+    margin: 0;
+  }
+  .monitor-form legend {
+    font-size: inherit;
+    line-height: inherit;
+  }
+  .monitor-form [aria-invalid='true'] {
+    border-color: var(--color-danger-text);
+  }
+  .monitor-filters select {
+    max-width: 100%;
+  }
+  .filter-fields .monitor-filters input {
+    min-width: 0;
+    width: 5rem;
+    flex: none;
+  }
+  .monitor-spec-cell {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 767px) {
+    .asset-form .monitor-interfaces label {
+      min-height: var(--control-h-touch);
+    }
+    .filter-fields.monitor-toolbar,
+    .monitor-filters {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .monitor-toolbar > input,
+    .monitor-toolbar > button,
+    .monitor-filters,
+    .monitor-filters label {
+      grid-column: 1 / -1;
+    }
+    .monitor-toolbar select {
+      min-width: 0;
+    }
+  }
+  /* 高度不足时由现有弹窗滚动，保留可见的字段编辑区。 */
+  .asset-form:has(.monitor-form) {
+    min-height: 16rem;
+  }
+  .asset-form .monitor-form label {
+    font-size: inherit;
+    line-height: inherit;
+  }
+  @media (max-width: 767px) {
+    .asset-form .monitor-form label {
+      font-size: var(--font-size-mobile);
+      line-height: var(--line-height-mobile);
+    }
+    .monitor-filters label {
+      width: 100%;
+      justify-content: space-between;
+    }
+    .modal:has(.monitor-form) {
+      padding: var(--space-4);
+    }
+  }
+  @media (pointer: coarse) {
+    .asset-form .monitor-form label {
+      min-height: var(--control-h-touch);
+    }
+  }
+}

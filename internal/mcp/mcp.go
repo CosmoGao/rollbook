@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/CosmoGao/rollbook/internal/buildinfo"
+	"github.com/CosmoGao/rollbook/internal/catalog"
 	"github.com/CosmoGao/rollbook/internal/httpapi"
 )
 
@@ -63,7 +64,7 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch req.Method {
 	case "initialize":
 		_, commit := buildinfo.Info()
-		httpapi.WriteJSON(w, 200, response{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{"tools": map[string]any{}, "resources": map[string]any{}, "prompts": map[string]any{}}, "instructions": "先 search 再 get_asset 读取 ID 与 rev；硬件配件用 list_parts 查询与 save_part 建档或修改，装拆和移装使用 move_parts；创建用 create(object,base_rev=0,reason)，提议级 key 需网页审批。更新先读取最新 rev，冲突时重读，禁止盲目覆盖。只读 key 不可写；不要保存密码、私钥、token，只保存凭据管理器的引用。每次写入给出具体 reason。", "serverInfo": map[string]string{"name": "rollbook", "version": programVersion(), "commit": commit}}})
+		httpapi.WriteJSON(w, 200, response{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{"tools": map[string]any{}, "resources": map[string]any{}, "prompts": map[string]any{}}, "instructions": "先 search 再 get_asset 读取 ID 与 rev；独立显示器用 list_monitors 筛选，补录用 propose_change；硬件配件用 list_parts 查询与 save_part 建档或修改，装拆和移装使用 move_parts；创建用 create(object,base_rev=0,reason)，提议级 key 需网页审批。更新先读取最新 rev，冲突时重读，禁止盲目覆盖。只读 key 不可写；不要保存密码、私钥、token，只保存凭据管理器的引用。每次写入给出具体 reason。", "serverInfo": map[string]string{"name": "rollbook", "version": programVersion(), "commit": commit}}})
 	case "ping":
 		httpapi.WriteJSON(w, 200, response{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{}})
 	case "tools/list":
@@ -149,6 +150,12 @@ func schema(name string) map[string]any {
 		}
 	}
 	switch name {
+	case "list_monitors":
+		add("location_id", "string", false)
+		add("resolution", "string", false)
+		props["state"] = map[string]any{"type": "string", "enum": catalog.MonitorStates}
+		props["interface"] = map[string]any{"type": "string", "enum": catalog.MonitorInterfaces}
+		props["min_usb_c_watts"] = map[string]any{"type": "integer", "minimum": 0}
 	case "list_parts":
 		for _, k := range []string{"id", "category", "state", "q", "host_id"} {
 			add(k, "string", false)

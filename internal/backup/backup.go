@@ -18,6 +18,7 @@ import (
 
 	"github.com/CosmoGao/rollbook/internal/catalog"
 	"github.com/CosmoGao/rollbook/internal/db"
+	"github.com/CosmoGao/rollbook/internal/search"
 	"github.com/CosmoGao/rollbook/internal/secrets"
 	"gopkg.in/yaml.v3"
 )
@@ -29,7 +30,7 @@ var ErrInvalid = errors.New("invalid backup")
 var ErrConflict = errors.New("merge conflict")
 
 // 表名固定，避免导入文件控制 SQL；顺序只用于稳定输出。
-var catalogTables = []string{"objects", "locations", "uplinks", "hosts", "networks", "ips", "services", "ports", "endpoints", "dependencies", "versions", "credentials", "notes", "contexts", "changes", "version_checks", "host_offline_operations", "purchases", "parts", "part_moves", "host_retirements"}
+var catalogTables = []string{"objects", "locations", "uplinks", "hosts", "networks", "ips", "services", "ports", "endpoints", "dependencies", "versions", "credentials", "notes", "contexts", "changes", "version_checks", "host_offline_operations", "purchases", "parts", "part_moves", "host_retirements", "monitors"}
 var fullTables = append(append([]string{}, catalogTables...), "users", "api_keys", "identity_bindings", "auth_settings")
 
 type File struct {
@@ -153,6 +154,9 @@ func Parse(data []byte) (File, Preview, error) {
 	// 旧备份两表均缺。只缺一张会导致套装不完整，拒绝恢复。
 	if f.Tables == nil {
 		return f, p, ErrInvalid
+	}
+	if _, ok := f.Tables["monitors"]; !ok {
+		f.Tables["monitors"] = []map[string]any{}
 	}
 	_, hasMoves := f.Tables["part_moves"]
 	_, hasRetirements := f.Tables["host_retirements"]
@@ -299,13 +303,13 @@ func apply(ctx context.Context, conn *sql.Conn, f File) error {
 			}
 		}
 	}
+	if err := catalog.ValidateMonitors(ctx, tx); err != nil {
+		return err
+	}
 	if err := catalog.ValidateParts(ctx, tx); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO search_documents(object_id,name,aliases,tags,description,url)
- SELECT o.id,o.name,coalesce((SELECT group_concat(value,' ') FROM json_each(o.aliases_json)),''),
- coalesce((SELECT group_concat(value,' ') FROM json_each(o.tags_json)),''),trim(o.id||' '||coalesce(l.description,'')||' '||coalesce(h.model,'')||' '||coalesce(h.kind,'')),coalesce(e.url,'')
- FROM objects o LEFT JOIN locations l ON l.id=o.id LEFT JOIN hosts h ON h.id=o.id LEFT JOIN endpoints e ON e.id=o.id`); err != nil {
+	if err := search.IndexDocuments(ctx, tx, ""); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions"); err != nil {

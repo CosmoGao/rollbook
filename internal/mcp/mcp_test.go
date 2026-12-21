@@ -102,6 +102,58 @@ func TestToolsAndREST(t *testing.T) {
 		failed, _ := result["isError"].(bool)
 		return result["structuredContent"], failed
 	}
+	t.Run("monitor", func(t *testing.T) {
+		const id = "host:screen"
+		add(id, "host", "书房屏幕", map[string]any{"kind": "其他设备", "location_id": "location:bj"})
+		monitor := map[string]any{"state": "idle", "resolution": "3840x2160", "interfaces": []string{"USB-C"}, "usb_c_watts": 65}
+		args := map[string]any{"id": id, "rev": 1, "reason": "实物核对", "patch": map[string]any{"fields": map[string]any{"kind": "monitor", "monitor": monitor}}}
+		if _, failed := call("propose_change", keys[auth.Read], args); !failed {
+			t.Fatal("只读提议")
+		}
+		result, failed := call("propose_change", keys[auth.Propose], args)
+		if failed {
+			t.Fatal(result)
+		}
+		change := result.(map[string]any)["id"].(string)
+		if status, res := request("GET", "/api/monitors", keys[auth.Read], nil); status != 200 || len(res["items"].([]any)) != 0 {
+			t.Fatal(status, res)
+		}
+		if status, _ := request("POST", "/api/changes/"+change+"/approve", keys[auth.Write], nil); status != 403 {
+			t.Fatal(status)
+		}
+		if _, err := e.Catalog.Review(ctx, user, change, true); err != nil {
+			t.Fatal(err)
+		}
+		if status, res := request("GET", "/api/monitors?state=idle&resolution=4K&min_usb_c_watts=65", keys[auth.Read], nil); status != 200 || len(res["items"].([]any)) != 1 {
+			t.Fatal(status, res)
+		}
+		if status, res := request("GET", "/api/monitors?min_usb_c_watts=066", keys[auth.Read], nil); status != 200 || len(res["items"].([]any)) != 0 {
+			t.Fatal(status, res)
+		}
+		for _, query := range []string{"min_usb_c_watts=oops", "min_usb_c_watts=-1", "state=idle&state=repair", "watts=65"} {
+			if status, _ := request("GET", "/api/monitors?"+query, keys[auth.Read], nil); status != 422 {
+				t.Fatal(query, status)
+			}
+		}
+		result, failed = call("list_monitors", keys[auth.Read], map[string]any{"state": "idle", "interface": "USB-C", "min_usb_c_watts": 65})
+		if failed || len(result.(map[string]any)["items"].([]any)) != 1 {
+			t.Fatal(result)
+		}
+		args["rev"] = 2
+		monitor["usb_c_watts"] = 90
+		if _, failed = call("update", keys[auth.Propose], args); !failed {
+			t.Fatal("提议级直接写入")
+		}
+		if _, failed = call("update", keys[auth.Write], args); failed {
+			t.Fatal("写入级更新失败")
+		}
+		if _, failed = call("update", keys[auth.Write], args); !failed {
+			t.Fatal("旧版本重复写入")
+		}
+		if status, res := request("GET", "/api/monitors?min_usb_c_watts=90", keys[auth.Read], nil); status != 200 || len(res["items"].([]any)) != 1 {
+			t.Fatal(status, res)
+		}
+	})
 	t.Run("parts", func(t *testing.T) {
 		input := map[string]any{"rev": 0, "reason": "盘点", "change": map[string]any{"quantity": 1, "part": map[string]any{"category": "psu", "state": "idle", "model": "P550"}}}
 		if status, _ := request("POST", "/api/parts", keys[auth.Read], input); status != 403 {
@@ -233,7 +285,7 @@ func TestToolsAndREST(t *testing.T) {
 			}
 		}
 	}
-	if len(listed) != 20 {
+	if len(listed) != 21 {
 		t.Fatalf("tools=%d", len(listed))
 	}
 	reads := []struct{ name, path, id string }{

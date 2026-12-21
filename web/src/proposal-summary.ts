@@ -1,3 +1,4 @@
+import { monitorLabel, monitorValue, monitorValues } from './monitor-fields';
 import { partLabel, partValue } from './part-fields';
 import { fieldLabel } from './lib/field-labels';
 
@@ -16,6 +17,7 @@ export type ProposalDiffItem = {
 };
 
 const labels: Record<string, [string, string]> = {
+  monitor: ['显示器参数', 'Monitor specifications'],
   name: ['名称', 'Name'],
   kind: ['类型', 'Kind'],
   status: ['状态', 'Status'],
@@ -266,7 +268,15 @@ export function proposalDiffItems(item: Proposal, en = false): ProposalDiffItem[
   for (const [key, value] of Object.entries(diff)) {
     if (key === 'fields') {
       for (const [field, next] of Object.entries(parse(value))) {
-        entries.push([field, base.fields?.[field], next]);
+        if (field === 'monitor') {
+          const before = monitorValues(base.fields?.monitor);
+          const after = monitorValues(parse(next));
+          for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
+            if (k !== 'purchase' && JSON.stringify(before[k]) !== JSON.stringify(after[k])) {
+              entries.push(['monitor.' + k, monitorValue(k, before[k], en), monitorValue(k, after[k], en)]);
+            }
+          }
+        } else entries.push([field, base.fields?.[field], next]);
       }
     } else if (
       ![
@@ -298,14 +308,14 @@ export function proposalDiffItems(item: Proposal, en = false): ProposalDiffItem[
   }
 
   const isCreate = fields.action === 'create';
-  return entries.slice(0, 12).map(([key, oldVal, nextVal]) => ({
+  return (diff.fields?.monitor ? entries : entries.slice(0, 12)).map(([key, oldVal, nextVal]) => ({
     key,
-    label: label(key, en),
+    label: key.startsWith('monitor.') ? monitorLabel(key.slice(8), en) : label(key, en),
     kind: isCreate ? 'create' : 'update',
     oldValue: isCreate ? undefined : display(oldVal, en),
     newValue: display(nextVal, en),
     mono: isMonoField(key),
-    conflict: conflictSet.has(key) || conflictSet.has('fields.' + key),
+    conflict: conflictSet.has(key) || conflictSet.has('fields.' + key) || (key.startsWith('monitor.') && conflictSet.has('fields.monitor')),
   }));
 }
 

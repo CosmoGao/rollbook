@@ -222,6 +222,7 @@ func (s Service) applyUpdate(ctx context.Context, tx *sql.Tx, id string, rev int
 			return o, auth.ErrForbidden
 		}
 	}
+	oldKind := str(o.Fields["kind"])
 	oldService := str(o.Fields["service_id"])
 	oldAddress := str(o.Fields["address"])
 	if patch.Name != nil {
@@ -243,7 +244,7 @@ func (s Service) applyUpdate(ctx context.Context, tx *sql.Tx, id string, rev int
 		o.Confidence = *patch.Confidence
 	}
 	allowed := map[string]bool{}
-	for _, c := range columns[o.Type] {
+	for _, c := range EditableFields(o.Type) {
 		allowed[c] = true
 	}
 	for k, v := range patch.Fields {
@@ -266,6 +267,10 @@ func (s Service) applyUpdate(ctx context.Context, tx *sql.Tx, id string, rev int
 		return o, e
 	}
 	if o.Type == "host" {
+		newKind := str(o.Fields["kind"])
+		if oldKind != newKind && newKind == "显示器" && oldKind != "其他设备" {
+			return o, invalidField("fields.kind", "仅可将其他设备补录为显示器", "")
+		}
 		if e = validateHardwareHost(ctx, tx, o); e != nil {
 			return o, e
 		}
@@ -285,6 +290,9 @@ func (s Service) applyUpdate(ctx context.Context, tx *sql.Tx, id string, rev int
 		return o, ErrConflict
 	}
 	for k, v := range patch.Fields {
+		if k == "monitor" {
+			continue
+		}
 		if jsonFields[k] && v != nil {
 			switch x := v.(type) {
 			case string:
@@ -308,7 +316,19 @@ func (s Service) applyUpdate(ctx context.Context, tx *sql.Tx, id string, rev int
 			return o, e
 		}
 	}
-	if o.Type == "host" || o.Type == "service" || o.Type == "endpoint" {
+	isMonitor := o.Type == "host" && str(o.Fields["kind"]) == "显示器"
+	if _, supplied := patch.Fields["monitor"]; isMonitor && (supplied || oldKind != "显示器") {
+		if e = saveMonitor(ctx, tx, &o); e != nil {
+			return o, e
+		}
+	}
+	// 显示器没有派生边，补录时保留其他引用并核对是否已有宿主关系。
+	if o.Type == "dependency" || isMonitor {
+		if e = validateMonitorLinks(ctx, tx); e != nil {
+			return o, e
+		}
+	}
+	if o.Type == "host" && !isMonitor || o.Type == "service" || o.Type == "endpoint" {
 		rows, e := tx.QueryContext(ctx, `SELECT id FROM dependencies WHERE generated=1 AND id LIKE ?`, "dependency:auto:"+id+":%")
 		if e != nil {
 			return o, e
@@ -738,6 +758,9 @@ func (s Service) Review(ctx context.Context, p auth.Principal, changeID string, 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	next := "已驳回"
 	if approve {
+		if strings.HasPrefix(id, "host:") && (objectType != "host" || !reasonOK(reason)) {
+			return Object{}, ErrInvalid
+		}
 		if action != "move_parts" && (objectType == "part") != (action == "save_part") {
 			return Object{}, ErrInvalid
 		}
@@ -887,10 +910,13 @@ func (s Service) Review(ctx context.Context, p auth.Principal, changeID string, 
 func referencedBy(ctx context.Context, tx *sql.Tx, id string) error {
 	refs := []string{}
 	var ref string
-	// 待审流转尚未写入历史。host_revs 已核对所有来源、目标和退役设备，
+	// 待审补录和流转尚未写入扩展表。host_revs 包括所有来源、目标和退役设备，
 	// 在审批或驳回前禁止删除，避免同编号、同版本的新设备承接旧提议。
 	err := tx.QueryRowContext(ctx, `SELECT part_id FROM part_moves WHERE host_id=?1
  UNION ALL SELECT id FROM host_retirements WHERE id=?1
+ UNION ALL SELECT id FROM monitors WHERE id=?1
+ UNION ALL SELECT id FROM changes WHERE action='update' AND state='待确认' AND object_id=?1
+ AND json_extract(diff_json,'$.fields.kind')='显示器'
  UNION ALL SELECT id FROM changes WHERE action='move_parts' AND state='待确认'
  AND EXISTS (SELECT 1 FROM json_each(diff_json,'$.host_revs') WHERE key=?1)
  LIMIT 1`, id).Scan(&ref)

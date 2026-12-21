@@ -54,6 +54,15 @@
 - 设备与实物外键限制删除。待审流转尚无历史行，直接删除、提议删除及批准删除时均检查待审 `move_parts` 的 `host_revs`，防止同编号重建设备承接旧提议。驳回后解除该提议的引用。普通更新、审批与合并导入均不得把有装拆历史的设备改成实例或恢复已退役设备。
 - 两张新表随清册与完整 YAML v1 导出，旧备份同时缺省两表时补空。恢复预览单列退役记录的增删。两份清册均有同一设备时，退役标记变化计为修改设备一次。恢复重验设备类别、退役状态、历史连续性、实物状态与当前位置，再校验外键。
 
+## 显示器
+
+迁移 `021_monitors.sql` 按原列重建 `hosts`，扩展类别 CHECK，保留自引用、位置和索引。专用连接在事务外暂时关闭外键，提交前检查全部外键。旧设备不会根据名字、型号或标签自动改类。用户在「设备与主机」中创建显示器或显式补录「其他设备」，原设备、位置、笔记、引用与历史沿用同一个 `host:` 编号。
+
+- `monitors(id, data_json)` 是引用 `hosts(id)` 的一对一 STRICT 表。设备拥有型号、位置、版本和审计。单屏档案包含厂商、尺寸（英寸）、分辨率（宽x高像素）、刷新率（Hz）、接口数组、USB-C 输出功率（整数 W）、使用状态和更换计划。单屏独立保存一份 `Purchase`，复用配件金额校验和 `Warranty.Expiry`，不增加套装件数。读取的 `warranty_expires` 由服务端计算，未知时省略。
+- 使用状态 `state` 取 `unknown/in_use/idle/repair/retired`。通用清册状态 `status` 仍支持在用、停用、计划中。`state=idle` 查询只返回清册在用且已明确闲置的实物。具体位置精确匹配，4K UHD 对应 `3840x2160`。按完整接口名匹配。供电为正须列出 USB-C 接口，单有接口不推断功率。设置最低功率时，未知值不参与比较，已知 0 W 可匹配下限 0。
+- 普通资产接口、提议试跑和批准共用同一事务校验。省略 `fields.monitor` 保持原档案，提供时完整替换并按该字段核对冲突。补录前须先处理已有宿主关系，保留其他引用。有装拆历史或整机退役记录的设备不能改成显示器。显示器不能装件、作为部件、承载服务或互设宿主。扩展表限制删除和改类，退役时保留档案。
+- 新表随清册和完整 YAML v1 备份，旧版缺表按空表恢复。设备和档案必须一一对应。恢复校验规格、金额、保修、秘密和关系，预览按原 ID 计一次设备变更。合并导入不接收扩展表，也不能改类绕过校验。设备写入、合并和恢复复用相同的 FTS 索引，包含型号及屏幕规格。
+
 ## 身份、权限与审计
 
 网页用用户登录、HttpOnly/Secure/SameSite Cookie 与 CSRF token；首次启动通过本机一次性初始化流程设置管理员密码，不接受网络默认密码。REST、MCP 和 CLI 使用 `Authorization: Bearer <key>`。key 用系统安全随机数生成，生成时仅显示一次，数据库只保存带服务端 pepper 的 HMAC-SHA256 摘要；固定时间比较，按摘要索引查询，每次请求重新读取级别、到期和吊销状态，吊销立即生效。pepper 是运行环境配置，不能提交；备份恢复到新环境时需保留该配置，否则旧 key 失效。日志不记录 Bearer 值。
@@ -76,6 +85,7 @@ CLI `import` 使用 Bearer key 提交整库导入提议并校验文件，真正�
 
 | MCP 工具 | REST | 说明 |
 | --- | --- | --- |
+| `list_monitors` | `GET /api/monitors` | 组合 `location_id`、`state`、`resolution`、`interface`、`min_usb_c_watts`，返回 `items` 设备数组。写入复用资产和提议接口，见[示例](../skills/rollbook/SKILL.md#显示器) |
 | `list_parts` | `GET /api/parts` | 用 `host_id` 查已装配件，指定 `id` 返回单件历史。可组合 `id`、`category`、`state` 和 `q`，返回 `items`、分币种 `totals` 和 `unknown_purchases` |
 | `save_part` | `POST /api/parts` | 与 CLI `rollbook save-part @request.json` 共用[请求格式](../skills/rollbook/SKILL.md#硬件配件) |
 | `move_parts` | `POST /api/parts/moves` | 与 CLI `rollbook move-parts @request.json` 共用[流转请求](../skills/rollbook/SKILL.md#装拆与移装) |

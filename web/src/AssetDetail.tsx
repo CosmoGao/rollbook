@@ -4,6 +4,8 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { MoreHorizontal } from 'lucide-react';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import { deviceStatus, monitorLabel } from './monitor-fields';
+import { MonitorRows } from './Monitor';
 import { HostParts } from './PartMoves';
 import { Button } from './components/ui/button';
 import { Badge, StatusBadge } from './components/ui/badge';
@@ -22,6 +24,7 @@ type Asset = {
   name: string;
   rev: number;
   status?: string;
+  warranty_expires?: string;
   fields?: Record<string, any>;
   [key: string]: any;
 };
@@ -277,7 +280,7 @@ function Detail(props: Props) {
           })
         );
         let impactData: any = null;
-        if (['host', 'service'].includes(asset.type)) {
+        if (!asset.fields?.monitor && ['host', 'service'].includes(asset.type)) {
           try {
             impactData = await api(
               '/api/' + (asset.type === 'host' ? 'hosts' : 'services') + '/' + encodeURIComponent(id) + '/impact?recursive=1'
@@ -319,7 +322,7 @@ function Detail(props: Props) {
   }, [id, version]);
 
   useEffect(() => {
-    if (!object || !['host', 'service'].includes(object.type)) return;
+    if (!object || object.fields?.monitor || !['host', 'service'].includes(object.type)) return;
     let live = true;
     unmountFlow();
     setTopologyError('');
@@ -453,7 +456,8 @@ function Detail(props: Props) {
 
   const rows = (fields: Record<string, any>, type: string) =>
     Object.entries(fields || {})
-      .filter(([key, value]) => !['fields', 'aliases', 'tags'].includes(key) && value != null && value !== '')
+      .filter(([key, value]) => !(fields.monitor && key === 'resources_json' && value === '{}'))
+      .filter(([key, value]) => !['fields', 'aliases', 'tags', 'monitor'].includes(key) && value != null && value !== '')
       .map(([key, value]) => {
         const text =
           key === 'via_json'
@@ -579,6 +583,7 @@ function Detail(props: Props) {
   );
 
   const statusValue = object.status || '在用';
+  const monitor = object.fields?.monitor;
   const statusText = object.retired_at ? (en ? 'Retired' : '已退役') : enumLabel('status', statusValue);
 
   return (
@@ -625,7 +630,7 @@ function Detail(props: Props) {
                   : object.name || id}
               </h1>
               <Badge tone="selected">{t(types[object.type] || object.type)}</Badge>
-              <StatusBadge status={statusValue} label={statusText} />
+              <StatusBadge {...deviceStatus(monitor, statusValue, statusText, en)} />
             </div>
             <div className="detail-id-row">
               <span className="muted mono detail-id">{id}</span>
@@ -636,7 +641,8 @@ function Detail(props: Props) {
                 {[
                   enumLabel('kind', object.fields?.kind),
                   object.fields?.model || '—',
-                  object.site_name || object.fields?.location_id || t('未归属站点'),
+                  (monitor && hierarchy.find((a) => a.id === object.fields?.location_id)?.name) ||
+                    object.site_name || object.fields?.location_id || t('未归属站点'),
                   [object.aliases?.join('、'), object.tags?.join('、')].filter(Boolean).join(' '),
                 ]
                   .filter(Boolean)
@@ -652,7 +658,7 @@ function Detail(props: Props) {
                 {t('编辑')}
               </Button>
             )}
-            {object.type === 'host' && (
+            {object.type === 'host' && !monitor && (
               <>
                 <Button
                   variant="outline"
@@ -722,26 +728,30 @@ function Detail(props: Props) {
                   {t(object.status === '停用' ? '恢复设备/实例' : '停用设备/实例')}
                 </button>
               )}
-              <DropdownMenuSeparator />
-              <button
-                type="button"
-                role="menuitem"
-                className="dropdown-item dropdown-item-danger"
-                onClick={() => {
-                  setMoreOpen(false);
-                  setDeleteStep(1);
-                  setError('');
-                  setDialog('delete');
-                }}
-              >
-                {t('删除')}
-              </button>
+              {!monitor && (
+                <>
+                  <DropdownMenuSeparator />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="dropdown-item dropdown-item-danger"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setDeleteStep(1);
+                      setError('');
+                      setDialog('delete');
+                    }}
+                  >
+                    {t('删除')}
+                  </button>
+                </>
+              )}
             </DropdownMenu>
           </div>
         </div>
       </div>
       {error && !dialog && <div className="error">{error}</div>}
-      {['host', 'service'].includes(object.type) && (
+      {!monitor && ['host', 'service'].includes(object.type) && (
         <div className="detail-first-screen">
           <div className="detail-grid">
             <Section title={t('访问方式')}>
@@ -934,7 +944,17 @@ function Detail(props: Props) {
           </Button>
         </div>
       )}
-      {object.type === 'host' && (
+      {monitor && (
+        <div className="detail-grid">
+          <Section title={monitorLabel('monitor', en)}>
+            <MonitorRows en={en} monitor={monitor} />
+          </Section>
+          <Section title={en ? 'Purchase, warranty and replacement' : '采购、保修与更换'}>
+            <MonitorRows en={en} monitor={monitor} expires={object.warranty_expires} plan />
+          </Section>
+        </div>
+      )}
+      {object.type === 'host' && !monitor && (
         <HostParts api={api} en={en} host={object} items={detail?.parts || []} open={open} refresh={refresh} />
       )}
       <details className="audit-details">
@@ -1061,19 +1081,19 @@ function Detail(props: Props) {
             <>
               {extra?.ips?.length ? (
                 list('IP 地址', pick(extra.ips), (item) => <span className="mono">{fmt(item.fields?.address)}</span>)
-              ) : (
+              ) : !monitor && (
                 <Section title={t('IP 地址')}>
                   <p className="muted">{t('未登记 IP')}</p>
                 </Section>
               )}
-              {list('服务', pick(extra?.services || []))}
+              {!monitor && list('服务', pick(extra?.services || []))}
             </>
           ) : (
             list('主机', pick(extra?.hosts || []))
           )}
         </>
       )}
-      {['host', 'service'].includes(object.type) && (
+      {!monitor && ['host', 'service'].includes(object.type) && (
         <Section title={t('拓扑与访问链')}>
           <div className="controls topology-controls">
             <Button

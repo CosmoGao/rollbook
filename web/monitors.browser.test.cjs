@@ -1,0 +1,244 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const withService = require('./real-service.cjs');
+
+test('独立显示器建档、补录、筛选和审批', { timeout: 120000 }, () =>
+  withService(
+    process.env.ROLLBOOK_MONITOR_SHOTS,
+    async ({ page, base, headers, binary, dir, button, shot }) => {
+      const create = async (id, name, fields, tags = []) => {
+        const res = await page.request.post(base + '/api/assets', {
+          headers,
+          data: {
+            base_rev: 0,
+            reason: '盘点',
+            object: { id, name, type: id.split(':')[0], fields, tags },
+          },
+        });
+        assert.equal(res.status(), 200, await res.text());
+      };
+      const site = 'location:home',
+        desk = 'location:desk';
+      await create(site, '示例站点', { kind: '站点' });
+      await create(desk, '书房', { kind: '房间', parent_id: site });
+      const legacy = { kind: '其他设备', location_id: site, model: 'U27' };
+      await create('host:old', '原有屏幕', legacy, ['共享']);
+      await create('host:agent', '待核实屏幕', legacy);
+      const monitor = {
+        brand: 'Demo',
+        state: 'idle',
+        interfaces: ['USB-C'],
+        resolution: '3840x2160',
+        refresh_hz: 60,
+      };
+      for (const [name, watts] of [
+        ['未知功率', undefined],
+        ['低功率', 45],
+        ['无供电', 0],
+      ]) {
+        await create('host:' + name, name, {
+          ...legacy,
+          kind: '显示器',
+          location_id: desk,
+          monitor: { ...monitor, usb_c_watts: watts },
+        });
+      }
+      const hosts = async () => {
+        await page.goto(base + '/assets');
+        await page.getByRole('tab', { name: /站点/ }).press('ArrowRight');
+        await page.getByLabel('设备类别').waitFor();
+      };
+      const form = page.locator('.asset-form');
+      const field = (k) => form.locator('#asset-field-' + k);
+      const rows = page.locator('tbody tr');
+      await hosts();
+      await button('新建').press('Enter');
+      await field('name').fill('备用屏幕');
+      await field('kind').selectOption('显示器');
+      await field('brand').fill('Demo');
+      await page.keyboard.press('Escape');
+      await button('继续编辑').press('Enter');
+      assert.equal(await field('brand').inputValue(), 'Demo');
+      assert.equal(await field('parent_host_id').count(), 0);
+      await field('location_id').selectOption(desk);
+      await field('state').selectOption('idle');
+      for (const [key, value] of Object.entries({
+        model: 'U27',
+        brand: 'Demo',
+        size_inches: '27.5',
+        resolution: '3840 × 2160',
+        refresh_hz: '144',
+        usb_c_watts: '65',
+        date: '2024-02-29',
+        amount: '1099.50',
+        currency: 'CNY',
+        warranty_months: '12',
+        replace_on: '2027-03-01',
+        replace_reason: '更新面板',
+        reason: '登记备用屏幕',
+      }))
+        await field(key).fill(value);
+      await button('创建').press('Enter');
+      await form
+        .getByRole('alert')
+        .filter({ hasText: /正值需选择 USB-C/ })
+        .waitFor();
+      assert.ok(await field('usb_c_watts').evaluate((e) => document.activeElement === e));
+      assert.equal(await field('amount').inputValue(), '1099.50');
+      await shot('error');
+      await form.getByRole('checkbox', { name: 'USB-C' }).press('Space');
+      await form.getByRole('checkbox', { name: 'HDMI', exact: true }).press('Space');
+      await button('创建').press('Enter');
+      await page.getByText('2025-02-28（推算）').waitFor();
+      assert.equal(await button('加服务').count(), 0);
+      await hosts();
+      await rows.filter({ hasText: '原有屏幕' }).press('Enter');
+      await button('编辑').press('Enter');
+      await field('kind').selectOption('显示器');
+      await field('state').selectOption('in_use');
+      await field('reason').fill('保留编号补录');
+      await button('保存修改').press('Enter');
+      await form.waitFor({ state: 'detached' });
+      await page.getByRole('heading', { name: '显示器参数' }).waitFor();
+      await page
+        .locator('.detail-host-summary')
+        .filter({ hasText: /U27.*共享/ })
+        .waitFor();
+      await button('编辑').press('Enter');
+      await field('location_id').selectOption(desk);
+      await field('reason').fill('移动到书房');
+      await button('保存修改').press('Enter');
+      await form.waitFor({ state: 'detached' });
+      await page.locator('.detail-breadcrumb').getByText('书房').waitFor();
+      const key = await page.request.post(base + '/api/keys', {
+        headers,
+        data: { name: '盘点助手', level: 'propose' },
+      });
+      assert.equal(key.status(), 201);
+      const env = { ...process.env, HOME: dir, ROLLBOOK_URL: base, ROLLBOOK_KEY: (await key.json()).token };
+      const cli = (...args) => JSON.parse(execFileSync(binary, args, { env, encoding: 'utf8' }));
+      const old = cli('get', 'host:old');
+      assert.deepEqual(
+        [old.fields.kind, old.fields.location_id, old.tags[0], old.rev],
+        ['显示器', desk, '共享', 3]
+      );
+      const list = () =>
+        cli(
+          'monitors',
+          '--state',
+          'idle',
+          '--resolution',
+          '4K',
+          '--interface',
+          'USB-C',
+          '--min-usb-c-watts',
+          '65'
+        );
+      assert.deepEqual(
+        list().items.map((x) => x.name),
+        ['备用屏幕']
+      );
+      cli(
+        'propose',
+        'host:agent',
+        '--rev',
+        '1',
+        '--set',
+        'kind=monitor',
+        '--set',
+        'monitor=' +
+          JSON.stringify({
+            ...monitor,
+            usb_c_watts: 90,
+            purchase: { amount: '0', currency: 'CNY' },
+            replace_reason: '核对供电',
+          }),
+        '--reason',
+        '补充屏幕规格'
+      );
+      assert.equal(list().items.length, 1);
+      await page.goto(base + '/pending');
+      await page.locator('.proposal-diff').getByText('核对供电', { exact: true }).waitFor();
+      await shot('approval');
+      await button('批准').press('Enter');
+      await button('批准').waitFor({ state: 'detached' });
+      assert.equal(list().items.length, 2);
+      await hosts();
+      await page.getByLabel('设备类别').selectOption('显示器');
+      await rows.filter({ hasText: '未知功率' }).filter({ hasText: '功率未知' }).waitFor();
+      await rows.filter({ hasText: '无供电' }).filter({ hasText: '0 W' }).waitFor();
+      await button('树').press('Enter');
+      await page.locator('.tree-title').filter({ hasText: '备用屏幕' }).waitFor();
+      await button('列表').press('Enter');
+      await page.getByLabel('USB-C 最低供电（W）').fill('-1');
+      await page.getByText('最低供电功率请填写非负整数。').waitFor();
+      await page.getByLabel('USB-C 最低供电（W）').fill('120');
+      await page.getByText('没有匹配的资产').waitFor();
+      await button('清空筛选').press('Enter');
+      const checkWidth = async (width) => {
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        assert.ok(
+          await page
+            .locator('main')
+            .first()
+            .evaluate((e) => e.scrollWidth <= e.clientWidth + 1)
+        );
+      };
+      for (const [width, height] of [
+        [1440, 900],
+        [1024, 768],
+        [768, 1024],
+        [390, 844],
+        [320, 720],
+        [720, 450],
+        [320, 225],
+      ]) {
+        await page.setViewportSize({ width, height });
+        for (const theme of ['light', 'dark']) {
+          await page.evaluate((value) => localStorage.setItem('rollbook.theme', value), theme);
+          await hosts();
+          await page.getByLabel('设备类别').selectOption('显示器');
+          await page.getByLabel('具体位置').selectOption(desk);
+          await page.getByLabel('使用状态').selectOption('idle');
+          await page.getByLabel('分辨率').selectOption('3840x2160');
+          await page.getByLabel('接口', { exact: true }).selectOption('USB-C');
+          await page.getByLabel('USB-C 最低供电（W）').fill('65');
+          await page.locator('tbody tr:only-child').filter({ hasText: '144 Hz' }).waitFor();
+          assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
+          const name = theme + '-' + width + 'x' + height;
+          await checkWidth(width);
+          if (width <= 767) await rows.first().evaluate((e) => e.scrollIntoView({ block: 'end' }));
+          await shot('list-' + name);
+          await rows.first().press('Enter');
+          await page.getByText('2025-02-28（推算）').waitFor();
+          await checkWidth(width);
+          await shot('detail-' + name);
+          await button('编辑').press('Enter');
+          await field('usb_c_watts').focus();
+          await field('usb_c_watts').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+          assert.equal(await field('usb_c_watts').inputValue(), '65');
+          assert.ok(await form.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
+          await shot('form-' + name);
+          await field('reason').focus();
+          await field('reason').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+          if (height >= 360) {
+            const last = await field('reason').boundingBox();
+            const save = await button('保存修改').boundingBox();
+            assert.ok(last.y + last.height <= save.y, name);
+          }
+          await page.keyboard.press('Tab');
+          await page.keyboard.press('Tab');
+          assert.ok(await button('保存修改').evaluate((e) => e === document.activeElement));
+          await page.keyboard.press('Escape');
+          await form.waitFor({ state: 'detached' });
+        }
+      }
+      await page.evaluate(() => localStorage.setItem('rollbook.language', 'en'));
+      await page.goto(base + '/assets');
+      await page.getByRole('tab', { name: /Devices/ }).press('Enter');
+      await page.getByLabel('Device kind').selectOption({ label: 'Monitor' });
+      await rows.filter({ hasText: '未知功率' }).filter({ hasText: 'power unknown' }).waitFor();
+    }
+  )
+);

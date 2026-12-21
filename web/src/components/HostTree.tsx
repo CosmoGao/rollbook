@@ -1,4 +1,5 @@
 import React from 'react';
+import { deviceStatus } from '../monitor-fields';
 import { ChevronRight } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Button } from './ui/button';
@@ -59,7 +60,8 @@ export function HostTree({
           .filter(Boolean);
     const ipDisplay = ipList.join(', ');
     const statusValue = item.status || '在用';
-    const statusText = enumLabel('status', statusValue);
+    const monitor = item.fields?.monitor;
+    const statusText = item.retired_at ? (en ? 'Retired' : '已退役') : enumLabel('status', statusValue);
     const kindText =
       item.type === 'host'
         ? enumLabel('kind', item.kind || item.fields?.kind || '')
@@ -88,7 +90,7 @@ export function HostTree({
           </span>
           <span className="tree-meta">
             {kindText && <span className="tree-kind">{kindText}</span>}
-            {ipDisplay ? (
+            {monitor ? <span>{item.fields?.model}</span> : ipDisplay ? (
               <span className="ip-copy-wrap tree-ip-wrap">
                 <span className="mono tree-ip">{ipDisplay}</span>
                 <CopyButton
@@ -104,7 +106,7 @@ export function HostTree({
             ) : (
               <span className="tree-no-ip">{en ? 'No IP registered' : '未登记 IP'}</span>
             )}
-            <StatusBadge status={statusValue} label={item.retired_at ? (en ? 'Retired' : '已退役') : statusText} />
+            <StatusBadge {...deviceStatus(monitor, statusValue, statusText, en)} />
           </span>
           <Button
             variant="link"

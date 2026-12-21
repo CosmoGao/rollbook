@@ -187,6 +187,18 @@ func route(r *http.Request) (string, Args, bool) {
 	}
 	if r.Method == "GET" {
 		switch {
+		case path == "api/monitors":
+			for key, values := range q {
+				if len(values) != 1 {
+					return "list_monitors", Args{"invalid": nil}, true
+				}
+				if key == "min_usb_c_watts" {
+					a[key] = IntArg(values[0])
+				} else {
+					a[key] = StringArg(values[0])
+				}
+			}
+			return "list_monitors", a, true
 		case path == "api/parts":
 			for _, key := range []string{"category", "id", "host_id"} {
 				a[key] = StringArg(q.Get(key))

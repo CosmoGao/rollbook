@@ -155,6 +155,7 @@ export function mountFlow(
             家电: 'Appliance',
             传感器与控制器: 'Sensor and controller',
             其他设备: 'Other device',
+            显示器: 'Monitor',
             站点: 'Site',
             机柜: 'Rack',
             房间: 'Room',

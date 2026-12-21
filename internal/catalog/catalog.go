@@ -17,6 +17,7 @@ import (
 )
 
 type Object struct {
+	WarrantyExpires  string `json:"warranty_expires,omitempty"`
 	RetiredAt        string `json:"retired_at,omitempty"`
 	RetirementReason string `json:"retirement_reason,omitempty"`
 	search.Summary
@@ -58,7 +59,7 @@ var columns = map[string][]string{
 }
 var tables = map[string]string{"location": "locations", "uplink": "uplinks", "host": "hosts", "network": "networks", "ip": "ips", "service": "services", "port": "ports", "endpoint": "endpoints", "dependency": "dependencies", "version": "versions", "credential": "credentials", "note": "notes", "context": "contexts", "change": "changes"}
 var jsonFields = map[string]bool{"inbound_ports_json": true, "resources_json": true, "upstream_json": true, "via_json": true, "nav_card_json": true, "related_ids_json": true, "diff_json": true}
-var hostKinds = []string{"物理机", "NAS", "虚拟机", "LXC", "容器", "网络设备", "智能电视", "游戏机", "机顶盒与播放器", "音箱与音频设备", "摄像头与门铃", "打印与扫描设备", "智能家居中枢与网关", "家电", "传感器与控制器", "其他设备"}
+var hostKinds = []string{"物理机", "NAS", "虚拟机", "LXC", "容器", "网络设备", "智能电视", "游戏机", "机顶盒与播放器", "音箱与音频设备", "摄像头与门铃", "打印与扫描设备", "智能家居中枢与网关", "家电", "传感器与控制器", "其他设备", "显示器"}
 
 // ValidHTTPURL 也用于导入直写数据表之前的校验。
 func ValidHTTPURL(value string) bool {
@@ -76,7 +77,13 @@ func validateURLFields(fields map[string]any) error {
 }
 
 // EditableFields returns a copy of the business fields accepted for this type.
-func EditableFields(typ string) []string { return append([]string(nil), columns[typ]...) }
+func EditableFields(typ string) []string {
+	fields := append([]string(nil), columns[typ]...)
+	if typ == "host" {
+		fields = append(fields, "monitor")
+	}
+	return fields
+}
 
 // Create validates and inserts an object atomically. Actor is supplied by the caller's auth layer.
 func (s Store) Create(ctx context.Context, o Object, actor string) (Object, error) {
@@ -110,7 +117,7 @@ func (s Store) createTx(ctx context.Context, tx *sql.Tx, o Object, actor string,
 	if actor == "" {
 		return o, ErrInvalid
 	}
-	if o.RetiredAt != "" || o.RetirementReason != "" || o.Rev != 0 || !o.CreatedAt.IsZero() || !o.UpdatedAt.IsZero() {
+	if o.WarrantyExpires != "" || o.RetiredAt != "" || o.RetirementReason != "" || o.Rev != 0 || !o.CreatedAt.IsZero() || !o.UpdatedAt.IsZero() {
 		return o, invalidField("object", "审计字段由服务端生成", "省略 rev 和时间字段")
 	}
 	if o.Fields == nil {
@@ -179,6 +186,9 @@ func (s Store) createTx(ctx context.Context, tx *sql.Tx, o Object, actor string,
 	if err != nil {
 		return o, storageError(err, o)
 	}
+	if err = saveMonitor(ctx, tx, &o); err != nil {
+		return o, err
+	}
 	if err = generate(ctx, tx, o, actor); err != nil {
 		return o, err
 	}
@@ -228,12 +238,19 @@ func validate(ctx context.Context, tx *sql.Tx, o *Object) error {
 				break
 			}
 		}
+		if kind == "显示器" {
+			if o.Fields["parent_host_id"] != nil {
+				return invalidField("fields.parent_host_id", "显示器不能建立宿主关系", "")
+			}
+		} else if _, ok := o.Fields["monitor"]; ok {
+			return invalidField("fields.monitor", "仅显示器可填写屏幕参数", "")
+		}
 		if !valid {
 			return invalidField("fields.kind", "设备类别无效", strings.Join(hostKinds, "、"))
 		}
 	}
 	allowed := map[string]bool{}
-	for _, c := range columns[o.Type] {
+	for _, c := range EditableFields(o.Type) {
 		allowed[c] = true
 	}
 	for k := range o.Fields {
@@ -468,6 +485,11 @@ func checkCycle(ctx context.Context, tx *sql.Tx, from, to string) error {
 }
 
 func generate(ctx context.Context, tx *sql.Tx, o Object, actor string) error {
+	if o.Type == "host" || o.Type == "service" || o.Type == "dependency" {
+		if err := validateMonitorLinks(ctx, tx); err != nil {
+			return err
+		}
+	}
 	edges := [][3]string{}
 	if o.Type == "host" && str(o.Fields["parent_host_id"]) != "" {
 		edges = append(edges, [3]string{o.ID, str(o.Fields["parent_host_id"]), "宿主"})
@@ -508,6 +530,9 @@ func generate(ctx context.Context, tx *sql.Tx, o Object, actor string) error {
 }
 
 func index(ctx context.Context, tx *sql.Tx, o Object) error {
+	if o.Type == "host" {
+		return search.IndexDocuments(ctx, tx, o.ID)
+	}
 	description := strings.TrimSpace(strings.Join([]string{o.ID, str(o.Fields["description"]), str(o.Fields["model"]), str(o.Fields["kind"])}, " "))
 	url := str(o.Fields["url"])
 	_, err := tx.ExecContext(ctx, `INSERT INTO search_documents(object_id,name,aliases,tags,description,url) VALUES(?,?,?,?,?,?)`, o.ID, o.Name, strings.Join(o.Aliases, " "), strings.Join(o.Tags, " "), description, url)
@@ -560,7 +585,10 @@ func get(ctx context.Context, q rowQuerier, id string) (Object, error) {
 			o.Fields[c] = raw[i]
 		}
 	}
-	return o, nil
+	if o.Type == "host" && str(o.Fields["kind"]) == "显示器" {
+		err = loadMonitor(ctx, q, &o)
+	}
+	return o, err
 }
 
 // ArchiveExpired keeps context rows but hides them from active queries.

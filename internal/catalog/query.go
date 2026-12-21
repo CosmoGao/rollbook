@@ -297,6 +297,10 @@ func (q Query) Browse(ctx context.Context, p auth.Principal, typ string) ([]Obje
 	if err != nil {
 		return nil, err
 	}
+	return q.withContexts(ctx, out)
+}
+
+func (q Query) withContexts(ctx context.Context, out []Object) ([]Object, error) {
 	ids := make([]string, len(out))
 	for i := range out {
 		ids[i] = out[i].ID
@@ -310,6 +314,7 @@ func (q Query) Browse(ctx context.Context, p auth.Principal, typ string) ([]Obje
 	}
 	return out, err
 }
+
 func (q Query) Changes(ctx context.Context, p auth.Principal, objectID, state string) ([]Object, error) {
 	return q.FilterChanges(ctx, p, objectID, state, "", "", "", "")
 }
