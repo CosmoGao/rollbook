@@ -1,3 +1,4 @@
+import { partLabel } from './part-fields';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
@@ -148,9 +149,10 @@ function Search({
           <Badge tone="selected" className="tag">
             {typeLabel(item.type, en)}
           </Badge>
-          <StatusBadge status={statusValue} label={statusText} />
+          <StatusBadge status={statusValue} label={item.type === 'part' ? partLabel(statusValue, en) : statusText} />
         </div>
         <div className="card-title">{item.name || item.id}</div>
+        {item.type === 'part' && <div className="mono">{item.id}</div>}
         {item.site_name && (
           <div className="search-context">
             <span>{en ? 'Site' : '所属站点'}：</span>

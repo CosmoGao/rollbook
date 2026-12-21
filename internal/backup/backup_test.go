@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/CosmoGao/rollbook/internal/auth"
 	"github.com/CosmoGao/rollbook/internal/catalog"
 	"github.com/CosmoGao/rollbook/internal/db"
 	"gopkg.in/yaml.v3"
@@ -255,5 +256,72 @@ func TestFullImportClearsPageProvidersAndRejectsClosedLocal(t *testing.T) {
 	f.Tables["auth_settings"] = []map[string]any{{"name": "local_login_enabled", "value": "0"}}
 	if err = s.Restore(ctx, f); err == nil {
 		t.Fatal("unsafe full import accepted")
+	}
+}
+
+func TestPartKitBackupAndLegacy(t *testing.T) {
+	ctx := context.Background()
+	for _, kind := range []string{"catalog", "full"} {
+		t.Run(kind, func(t *testing.T) {
+			d, err := db.Open(ctx, ":memory:")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer d.Close()
+			s := Service{DB: d}
+			svc := catalog.Service{Store: catalog.Store{DB: d}}
+			user := auth.Principal{UserID: "u", Login: "owner"}
+			if _, err = svc.SavePart(ctx, user, "", 0, []byte(`{"quantity":2,"part":{"category":"memory","specs":{"capacity_gb":"32"},"state":"idle"},"purchase":{"amount":"520.10","currency":"CNY"}}`), "盘点", "rest", false); err != nil {
+				t.Fatal(err)
+			}
+			data, err := s.Export(ctx, kind)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f, _, err := Parse(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = d.Exec("DELETE FROM parts; DELETE FROM purchases"); err != nil {
+				t.Fatal(err)
+			}
+			if err = s.Restore(ctx, f); err != nil {
+				t.Fatal(err)
+			}
+			items, err := (catalog.Query{Service: svc}).Parts(ctx, user, "", "", "", "")
+			if err != nil || len(items.Items) != 2 || items.Items[0].PurchaseID != items.Items[1].PurchaseID || items.Totals["CNY"] != "520.10" {
+				t.Fatal(items, err)
+			}
+			f.Tables["parts"][0]["data_json"] = `{"category":"memory","state":"idle","specs":{"watts":"50"}}`
+			if err = s.Restore(ctx, f); err == nil {
+				t.Fatal("invalid specs")
+			}
+			f.Tables["parts"] = f.Tables["parts"][1:]
+			if err = s.Restore(ctx, f); err == nil {
+				t.Fatal("partial kit")
+			}
+			delete(f.Tables, "parts")
+			delete(f.Tables, "purchases")
+			f.Tables["changes"] = nil
+			f.Tables["objects"] = nil
+			data, err = yaml.Marshal(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			legacy, _, err := Parse(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			preview, _, err := s.RestorePreview(ctx, legacy)
+			if err != nil || preview.ObjectDifferences["part"].Deleted != 2 || preview.ObjectDifferences["purchase"].Deleted != 1 {
+				t.Fatal(preview, err)
+			}
+			if err = s.Restore(ctx, legacy); err != nil {
+				t.Fatal(err)
+			}
+			if items, err = (catalog.Query{Service: svc}).Parts(ctx, user, "", "", "", ""); err != nil || len(items.Items) != 0 {
+				t.Fatal(items, err)
+			}
+		})
 	}
 }

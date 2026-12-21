@@ -115,6 +115,11 @@ const showError = (value: unknown) => {
 };
 
 export function openObject(id: string, type?: string) {
+  if (type === 'part' || id.startsWith('part:')) {
+    history.pushState({}, '', '/assets?tab=parts&id=' + encodeURIComponent(id));
+    void navigate('assets', false);
+    return;
+  }
   unmountAll();
   document.querySelectorAll('#nav button').forEach((button) => {
     button.classList.remove('active');

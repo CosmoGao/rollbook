@@ -103,6 +103,7 @@ const FIELD_LABELS: Record<string, [string, string]> = {
 const TYPE_LABELS: Record<string, [string, string]> = {
   location: ['站点', 'Site'],
   uplink: ['网络接入', 'Uplink'],
+  part: ['硬件配件', 'Hardware part'],
   host: ['设备与主机', 'Device or host'],
   network: ['网段', 'Network'],
   ip: ['IP 地址', 'IP address'],
@@ -119,6 +120,7 @@ const TYPE_LABELS: Record<string, [string, string]> = {
 };
 
 const ACTION_LABELS: Record<string, [string, string]> = {
+  save_part: ['登记或更新配件', 'Save part'],
   create: ['新建', 'Create'],
   update: ['修改', 'Update'],
   delete: ['删除', 'Delete'],

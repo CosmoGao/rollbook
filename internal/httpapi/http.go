@@ -187,6 +187,11 @@ func route(r *http.Request) (string, Args, bool) {
 	}
 	if r.Method == "GET" {
 		switch {
+		case path == "api/parts":
+			for _, key := range []string{"category", "id"} {
+				a[key] = StringArg(q.Get(key))
+			}
+			return "list_parts", a, true
 		case path == "api/search":
 			return "search", a, true
 		case path == "api/browse":
@@ -232,6 +237,8 @@ func route(r *http.Request) (string, Args, bool) {
 		}
 	}
 	switch {
+	case r.Method == "POST" && path == "api/parts":
+		return "save_part", a, true
 	case r.Method == "POST" && path == "api/assets":
 		return "create", a, true
 	case r.Method == "POST" && path == "api/assets/verify-batch":

@@ -304,7 +304,7 @@ func (q Query) FilterChanges(ctx context.Context, p auth.Principal, objectID, st
 	if err := auth.Authorize(p, auth.View, ""); err != nil {
 		return nil, err
 	}
-	if objectType != "" {
+	if objectType != "" && objectType != "part" {
 		if _, ok := tables[objectType]; !ok {
 			return nil, ErrInvalid
 		}
@@ -317,12 +317,30 @@ func (q Query) FilterChanges(ctx context.Context, p auth.Principal, objectID, st
 		}
 	}
 	out := []Object{}
-	err := q.collect(ctx, p, `SELECT c.id FROM changes c JOIN objects o ON o.id=c.id WHERE (?='' OR c.object_id=?) AND (?='' OR c.state=?) AND (?='' OR c.actor_key_id=? OR c.actor_key_name=?) AND (?='' OR c.object_type=?) AND (?='' OR julianday(o.created_at)>=julianday(?)) AND (?='' OR julianday(o.created_at)<=julianday(?)) ORDER BY o.created_at DESC,c.id DESC LIMIT 200`, []any{objectID, objectID, state, state, key, key, key, objectType, objectType, since, since, until, until}, &out)
+	err := q.collect(ctx, p, `SELECT c.id FROM changes c JOIN objects o ON o.id=c.id WHERE (?='' OR c.object_id=? OR
+ (c.action='save_part' AND (c.base_rev=0 OR json_type(c.diff_json,'$.purchase')='object')
+ AND c.object_id IN (SELECT id FROM parts WHERE purchase_id=(SELECT purchase_id FROM parts WHERE id=?))))
+ AND (?='' OR c.state=?) AND (?='' OR c.actor_key_id=? OR c.actor_key_name=?) AND (?='' OR c.object_type=?) AND (?='' OR julianday(o.created_at)>=julianday(?)) AND (?='' OR julianday(o.created_at)<=julianday(?)) ORDER BY o.created_at DESC,c.id DESC LIMIT 200`, []any{objectID, objectID, objectID, state, state, key, key, key, objectType, objectType, since, since, until, until}, &out)
 	if err != nil {
 		return nil, err
 	}
 	for i := range out {
 		if out[i].Fields["state"] != "待确认" {
+			continue
+		}
+		if out[i].Fields["action"] == "save_part" {
+			f := out[i].Fields
+			item, readErr := scanPart(q.Service.Store.DB.QueryRowContext(ctx, partSelect+" WHERE p.id=?", f["object_id"]))
+			if readErr != nil && readErr != sql.ErrNoRows {
+				return nil, readErr
+			}
+			f["current_rev"] = item.Rev
+			if item.Rev != f["base_rev"] {
+				f["conflicts"] = []string{"rev"}
+			}
+			if readErr == nil {
+				f["base_object"] = item
+			}
 			continue
 		}
 		var baseJSON sql.NullString

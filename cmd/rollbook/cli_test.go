@@ -61,3 +61,16 @@ func TestCLIUsesBearerAndREST(t *testing.T) {
 		t.Fatal(calls)
 	}
 }
+
+func TestPartsCommands(t *testing.T) {
+	r := cliRunner{}
+	method, path, _, _, err := r.command("parts", []string{"32 GB"}, "", "")
+	if err != nil || method != "GET" || path != "/api/parts?q=32+GB" {
+		t.Fatal(method, path, err)
+	}
+	raw := `{"rev":0,"reason":"盘点","change":{"quantity":1,"part":{"category":"psu","state":"idle"}}}`
+	method, path, b, _, err := r.command("save-part", []string{raw}, "", "")
+	if err != nil || method != "POST" || path != "/api/parts" || string(b) != raw {
+		t.Fatal(method, path, string(b), err)
+	}
+}

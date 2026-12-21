@@ -8,7 +8,7 @@
 
 ## 数据库与一致性
 
-所有业务对象统一存 `objects(id TEXT PRIMARY KEY, type TEXT, name TEXT, aliases_json TEXT, tags_json TEXT, status TEXT, source TEXT, confidence TEXT, verified_at, verified_by, rev INTEGER, created_at, created_by, updated_at, updated_by)`，再以 `id` 为主外键存以下类型表。时间统一 UTC RFC3339，JSON 字段校验为数组/对象，枚举按 issue 固定。`rev` 从 1 开始；修改时事务内执行 `UPDATE ... WHERE id=? AND rev=?`，影响 0 行返回 409，成功后加 1 并同事务写变更。创建需要唯一 ID，不接受客户端伪造审计字段。删除仅由网页用户批准提议后执行；外键采用 RESTRICT，先显式处理关联对象，避免级联误删。
+通用清册对象统一存 `objects(id TEXT PRIMARY KEY, type TEXT, name TEXT, aliases_json TEXT, tags_json TEXT, status TEXT, source TEXT, confidence TEXT, verified_at, verified_by, rev INTEGER, created_at, created_by, updated_at, updated_by)`，再以 `id` 为主外键存以下类型表。时间统一 UTC RFC3339，JSON 字段校验为数组/对象，枚举按 issue 固定。`rev` 从 1 开始；修改时事务内执行 `UPDATE ... WHERE id=? AND rev=?`，影响 0 行返回 409，成功后加 1 并同事务写变更。创建需要唯一 ID，不接受客户端伪造审计字段。删除仅由网页用户批准提议后执行；外键采用 RESTRICT，先显式处理关联对象，避免级联误删。
 
 | 表 | 主要字段及约束 |
 | --- | --- |
@@ -32,6 +32,16 @@
 
 在迁移中建立外键、常用关系索引、`objects(type,status,verified_at)` 和 `changes(object_id,created_at)`。FTS5 索引 `name/aliases/tags/description/URL/域名`，另建 IP、端口精确索引；对象与关系变更同事务刷新搜索文档。检索结果由服务层补齐站点、网段路由器、宿主服务和入口。FTS 无法处理的 IP 片段（如 `126`）走规范化地址索引与受控前缀/片段查询；测试数据规模下目标 p95 <1 秒。关系查询和写入都验证引用存在，`get_site` 聚合位置树、网段、接入、路由器。待核实为 `verified_at IS NULL OR verified_at < now-30d`。
 
+## 硬件配件
+
+迁移 `019_parts.sql` 追加两张 STRICT 表。配件单独使用 `parts(id, purchase_id, rev, data_json)`，通过限制删除的外键引用 `purchases(id, quantity, data_json)`。既有 `objects` 类型与状态约束保持原样。配件不加入宿主、拓扑、版本检查或通用对象写入。全局搜索额外匹配配件编号、品牌、型号和序列号。配件页 `/assets?tab=parts` 按类别及状态精确过滤，查询词还匹配规格、存放位置和采购编号，列表在浏览器内分页。
+
+- **建档**。一次采购 1–99 件，服务端生成随机采购编号和对应的 `part:<12 位十六进制码>-01` 等实物编号，主键防重。多件套装建档后逐件补录序列号。采购、全部实物与审计在同一事务中生效。提议只写一条 `save_part` 待确认记录，审批复核原因、秘密、字段、编号与版本。按任一成员查审计可追溯整套建档和共享采购修改。
+- **编辑**。提交完整 `change.part` 替换单件资料。省略 `change.purchase` 保持采购不变，显式传入则替换共享采购。只改实物时仅递增该件 `rev`，修改共享采购时全套各递增一次，旧提议或旧版本写入返回冲突。件数、采购关联和实物编号不可改。闲置、送修、退役只影响该实物。
+- **实付**。`Purchase` 将 `amount` 作为非负十进制字符串保存，最多 15 位整数、2 位小数，填金额须同时提供三位大写币种。空值表示未知，`"0"` 计为已知。用精确有理数累加，每个匹配的采购编号计整笔总价一次，跨币种分列，不折算或分摊。
+- **保修**。`Warranty.Expiry` 单独接收起算日，日期使用 `YYYY-MM-DD`。有明确截止日则直接采用，否则采购日加 1–1200 个自然月，目标月没有同日时取月末（2024-02-29 加 12 个月得到 2025-02-28）。缺采购日或期限为零、缺省时，推算结果未知。过保不改变状态。采购与保修类型可复用。
+- **备份**。两张表同时进入清册和完整 YAML v1。两表都缺省时按旧备份处理，恢复预览列出将被删除的配件和采购。恢复按同一校验检查规格、日期、金额、编号和成员数量，再检查外键。通用 merge 导入不接受这两类数据。
+
 ## 身份、权限与审计
 
 网页用用户登录、HttpOnly/Secure/SameSite Cookie 与 CSRF token；首次启动通过本机一次性初始化流程设置管理员密码，不接受网络默认密码。REST、MCP 和 CLI 使用 `Authorization: Bearer <key>`。key 用系统安全随机数生成，生成时仅显示一次，数据库只保存带服务端 pepper 的 HMAC-SHA256 摘要；固定时间比较，按摘要索引查询，每次请求重新读取级别、到期和吊销状态，吊销立即生效。pepper 是运行环境配置，不能提交；备份恢复到新环境时需保留该配置，否则旧 key 失效。日志不记录 Bearer 值。
@@ -54,6 +64,8 @@ CLI `import` 使用 Bearer key 提交整库导入提议并校验文件，真正�
 
 | MCP 工具 | REST | 说明 |
 | --- | --- | --- |
+| `list_parts` | `GET /api/parts` | 可组合 `id`、`category`、`state` 和 `q`，返回 `items`、分币种 `totals` 和 `unknown_purchases` |
+| `save_part` | `POST /api/parts` | 与 CLI `rollbook save-part @request.json` 共用[请求格式](../skills/rollbook/SKILL.md#硬件配件) |
 | `search` | `GET /api/search?q=` | IP、域名、端口、名称、别名 |
 | `get_asset` | `GET /api/assets/{id}` | 通用对象及关系 |
 | `get_service` | `GET /api/services/{id-or-name}` | 宿主 IP、端口、入口、版本 |

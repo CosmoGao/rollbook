@@ -161,6 +161,7 @@ function Audit({
             {[
               ['', '全部类型', 'All types'],
               ['host', '主机', 'Host'],
+              ['part', '硬件配件', 'Hardware part'],
               ['network', '网段', 'Network'],
               ['service', '服务', 'Service'],
               ['endpoint', '访问入口', 'Endpoint'],

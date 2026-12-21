@@ -1,0 +1,128 @@
+@layer components {
+  .parts-filter,
+  .parts-pages,
+  .parts-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .parts-filter input {
+    flex: 1 1 16rem;
+    min-width: 0;
+  }
+  .parts-filter select,
+  .parts-pages select {
+    width: auto;
+    max-width: 100%;
+  }
+  .parts-pages {
+    justify-content: flex-end;
+    margin-top: var(--space-4);
+  }
+  .parts-list > p {
+    margin-block: var(--space-3);
+  }
+  .parts-list .asset-name-cell button {
+    padding-inline: 0;
+    white-space: normal;
+    text-align: start;
+    text-decoration: underline;
+    height: auto;
+  }
+  .parts-list td,
+  .part-dialog {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .part-dialog {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .part-dialog > .muted {
+    margin-bottom: var(--space-3);
+  }
+  .parts-detail {
+    overflow-y: auto;
+    padding: var(--space-1);
+  }
+  .parts-detail section {
+    border-top: var(--border-width) solid var(--color-border);
+    padding-block: var(--space-3);
+  }
+  .parts-detail h3,
+  .part-dialog .form-section legend {
+    color: var(--color-text);
+    font-size: var(--font-size-title-sm);
+    line-height: var(--line-height-title-sm);
+  }
+  .parts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+  .parts-grid label,
+  .parts-grid input {
+    min-width: 0;
+  }
+  .parts-detail .parts-grid {
+    margin-top: var(--space-2);
+  }
+  .part-dialog .required-tag {
+    margin-inline-start: var(--space-2);
+  }
+  .part-dialog [aria-invalid='true'] {
+    border-color: var(--color-danger-text);
+  }
+  @media (max-width: 767px) {
+    .parts-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .part-dialog {
+      padding: var(--space-4);
+    }
+    .part-dialog .asset-form label,
+    .parts-list .catalog-table-cards tbody td,
+    .parts-list .catalog-table-cards tbody td::before {
+      font-size: var(--font-size-mobile);
+      line-height: var(--line-height-mobile);
+    }
+  }
+  .parts-list .asset-name-cell .mono,
+  .parts-list .ui-badge,
+  .parts-detail .ui-badge {
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+  }
+  @media (max-width: 767px) {
+    .asset-type-bar .catalog-tabs {
+      flex-wrap: wrap;
+      gap: 0 var(--space-3);
+    }
+    .parts-filter {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .parts-filter input {
+      grid-column: 1/-1;
+      width: 100%;
+    }
+    .parts-filter select {
+      width: 100%;
+    }
+    .parts-list .asset-name-cell .mono,
+    .parts-list .ui-badge,
+    .parts-detail .ui-badge {
+      font-size: var(--font-size-mobile);
+      line-height: var(--line-height-mobile);
+    }
+  }
+  /* 视口很矮时允许外层滚动，保留可聚焦字段和操作区的最小高度。 */
+  .part-dialog .asset-form {
+    min-height: 12rem;
+  }
+  .part-dialog .parts-detail {
+    min-height: 7rem;
+  }
+}

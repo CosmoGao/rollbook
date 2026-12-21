@@ -20,7 +20,7 @@ func TestMigrationAndSQLiteFeatures(t *testing.T) {
 		if err := database.QueryRow("SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil {
 			t.Fatal(err)
 		}
-		if count != 18 {
+		if count != 19 {
 			t.Fatalf("migration count = %d", count)
 		}
 		var mode string
@@ -183,5 +183,61 @@ func TestUpgradeV15PreservesUserKeyAndSession(t *testing.T) {
 	defer rows.Close()
 	if rows.Next() {
 		t.Fatal("foreign key broken")
+	}
+}
+
+func TestV18ToPartsPreservesAuditAndIndexes(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "v18.db")
+	d, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := migrations.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, file := range entries {
+		if i >= 18 {
+			break
+		}
+		source, err := migrations.ReadFile("migrations/" + file.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = d.Exec(string(source)); err != nil {
+			t.Fatal(file.Name(), err)
+		}
+		if _, err = d.Exec("INSERT INTO schema_migrations VALUES(?,?)", i+1, "2026-01-01"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = d.Exec(`INSERT INTO objects(id,type,name,created_at,created_by,updated_at,updated_by) VALUES
+ ('location:old','location','旧站点','now','owner','now','owner'),('host:old','host','旧设备','now','owner','now','owner'),('change:old','change','建档','now','owner','now','owner');
+ INSERT INTO locations(id,kind) VALUES('location:old','站点');
+ INSERT INTO hosts(id,kind,location_id) VALUES('host:old','NAS','location:old');
+ INSERT INTO changes(id,object_type,object_id,action,diff_json,actor,via,reason,state) VALUES('change:old','host','host:old','create','{}','owner','rest','旧库建档','已生效');`); err != nil {
+		t.Fatal(err)
+	}
+	if err = d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	d, err = Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	for query, want := range map[string]int{
+		"SELECT count(*) FROM parts":     0,
+		"SELECT count(*) FROM purchases": 0,
+		"SELECT count(*) FROM hosts h JOIN changes c ON h.id=c.object_id WHERE c.reason='旧库建档' AND h.location_id='location:old'":                                1,
+		"SELECT count(*) FROM sqlite_master WHERE type='index' AND name IN ('objects_type_status_verified','changes_object','hosts_location','parts_purchase')": 4,
+		"SELECT count(*) FROM pragma_foreign_key_check": 0,
+		"PRAGMA foreign_keys":                           1,
+	} {
+		var got int
+		if err = d.QueryRow(query).Scan(&got); err != nil || got != want {
+			t.Fatal(query, got, err)
+		}
 	}
 }

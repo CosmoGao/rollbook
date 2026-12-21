@@ -35,8 +35,8 @@ func (s Service) RestorePreview(ctx context.Context, target File) (Preview, stri
 		return Preview{}, "", err
 	}
 	p := Preview{Kind: target.Kind, Counts: map[string]int{}, Differences: map[string]DifferenceCount{}, ObjectDifferences: map[string]DifferenceCount{}, Objects: []ObjectPreview{}, LostChanges: []ChangePreview{}}
-	oldObjects := indexRows(current.Tables["objects"])
-	newObjects := indexRows(target.Tables["objects"])
+	oldObjects := previewObjects(current)
+	newObjects := previewObjects(target)
 	actions := map[string]string{}
 	names, _ := tables(target.Kind)
 	for _, name := range names {
@@ -115,4 +115,15 @@ func sameRow(a, b map[string]any) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
 	return string(x) == string(y)
+}
+
+// 独立台账也须列出恢复时会增删或修改的编号。
+func previewObjects(f File) map[string]map[string]any {
+	rows := indexRows(f.Tables["objects"])
+	for table, typ := range map[string]string{"parts": "part", "purchases": "purchase"} {
+		for _, row := range f.Tables[table] {
+			rows[fmt.Sprint(row["id"])] = map[string]any{"type": typ}
+		}
+	}
+	return rows
 }

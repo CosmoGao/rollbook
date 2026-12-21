@@ -96,6 +96,23 @@ func (s Store) Search(ctx context.Context, q string) ([]Result, error) {
 		}
 		out = append(out, r)
 	}
+	// 配件独立检索，不进入宿主索引和拓扑。
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, coalesce(nullif(trim(coalesce(data_json->>'brand','')||' '||coalesce(data_json->>'model','')),''),data_json->>'category'), data_json->>'state'
+ FROM parts WHERE instr(lower(id),lower(?)) OR instr(lower(data_json->>'model'),lower(?)) OR instr(lower(data_json->>'serial'),lower(?)) OR instr(lower(data_json->>'brand'),lower(?)) ORDER BY id LIMIT 100`, q, q, q, q)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		r := Result{Type: "part"}
+		if err := rows.Scan(&r.ID, &r.Name, &r.Status); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		if (a.Status == "停用") != (b.Status == "停用") {

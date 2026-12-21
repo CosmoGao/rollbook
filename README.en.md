@@ -2,6 +2,14 @@
 
 Rollbook is a self-hosted service and asset catalog for homes and small businesses. Run it on a trusted network. The UI follows the browser language until you select English or Chinese; that choice is saved in the browser. See the [Chinese README](README.md), [changelog](CHANGELOG.md), and [release checklist](docs/releasing.md).
 
+## Hardware parts (unreleased)
+
+Open **Assets → Hardware parts** to register individual HDDs, SSDs, memory modules, power supplies, motherboards, CPUs and other parts. Add serial numbers, storage locations and warranty information later if needed. For a 2 × 32 GB kit, enter 2 units, 32 GB per unit and the total price. Each unit has its own ID and condition. Filters count each matching purchase once per currency. Unknown amounts are separate from zero.
+
+Find parts by ID or model in global search. Use `GET /api/parts?q=DDR5` or `rollbook parts DDR5` to look up a part and its revision. MCP exposes `list_parts` and `save_part`. Send the same request to `POST /api/parts` or `rollbook save-part @request.json`. See the [kit example](skills/rollbook/SKILL.md#硬件配件). An explicit warranty end date wins. Otherwise add calendar months to the purchase date, clamping to the last day of the target month. Missing inputs leave expiry unknown.
+
+Migration `019_parts.sql` is forward-only. Stop the service and snapshot the data and backup volumes before upgrading. Catalog and full YAML backups preserve purchases and units. Restoring a legacy backup without either table clears current parts and purchases.
+
 ## v0.15.0 unified settings and UI refresh
 
 The sidebar **Settings** item opens the unified system settings page `/settings` directly. Its sections cover local sign-in, LDAP / LDAPS, generic OIDC, Feishu, accounts and bindings, authentication audit, and backup and restore; `/settings?section=ldap|oidc|feishu|accounts|audit|backup` opens each section directly. Switching sections preserves drafts without prompts and marks unsaved sections, while leaving Settings or refreshing prompts for confirmation. The top-right account menu opens **Personal settings** (`/settings/personal`) with four sections—account info, interface preferences (language and three-state theme), email and Feishu binding (preserving the `/settings/personal` callback), and security and sessions—and fixes the binding form checkbox sizing.

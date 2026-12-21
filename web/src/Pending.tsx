@@ -308,6 +308,9 @@ function Pending({
                         </>
                       )}
                     </p>
+                    {fields.action === 'save_part' && fields.base_object?.quantity > 1 && (
+                      <p className="muted">{en ? 'Purchase changes affect all units' : '采购信息变更会影响整套配件'} · {fields.base_object.purchase_id} × {fields.base_object.quantity}</p>
+                    )}
                     {!!fields.conflicts?.length && (
                       <p className="error">
                         {en ? 'Conflicts: ' : '冲突字段：'}

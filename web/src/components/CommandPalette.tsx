@@ -489,6 +489,7 @@ export function CommandPalette({
                   const active = idx === activeIndex;
                   const { hit } = item;
                   const contextParts = [
+                    hit.type === 'part' ? hit.id : '',
                     hit.site_name,
                     hit.host_name && hit.type !== 'host' ? hit.host_name : '',
                     hit.kind ? enumLabel('kind', hit.kind) : '',

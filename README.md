@@ -2,6 +2,14 @@
 
 Rollbook 是面向家庭与小企业的自建服务和资产清册。请只在可信内网运行。英文说明见 [README.en.md](README.en.md)，版本变化见 [CHANGELOG.md](CHANGELOG.md)，发版检查见 [docs/releasing.md](docs/releasing.md)。
 
+## 硬件配件（未发布）
+
+在「资产 → 硬件配件」按实物建档。旧件只需选类别、状态、件数并写明操作原因，序列号、位置和保修可后补。登记一套 2 × 32 GB 内存时，件数填 2，单件容量填 32，实付填整套总价。保存后可按编号分别送修或退役。按型号、规格（如 `DDR5`）、类别和状态筛选时，每笔匹配采购按币种只计一次，未知金额单列。
+
+全局搜索可按编号或型号找配件。Agent 使用 `list_parts`、`save_part`，CLI 使用 `rollbook parts DDR5`、`rollbook save-part @request.json`。参见[接口与保修规则](docs/design.md#硬件配件)和 [Skill 的套装示例](skills/rollbook/SKILL.md#硬件配件)。
+
+升级到此代码会执行前向迁移 `019_parts.sql`。升级前停服并保留完整数据卷和备份卷快照。清册和完整 YAML 均包含实物及采购，恢复无配件表的旧备份会清空现有配件和采购。
+
 ## v0.15.0 统一设置页与全站 UI 升级
 
 主侧栏「设置」直达统一系统设置页 `/settings`，左侧分组覆盖本地登录、LDAP / LDAPS、通用 OIDC、飞书、账号与绑定、认证审计、备份与恢复，`/settings?section=ldap|oidc|feishu|accounts|audit|backup` 可直接打开对应分组；组间切换无弹窗保留草稿并标出「未保存」，离开设置或刷新时会确认。右上角头像进入「个人设置」（`/settings/personal`），收整为账号信息、界面偏好（语言与三态主题）、邮箱与飞书、安全与会话四个区块，保留 `/settings/personal` 飞书绑定回调，并修复绑定表单复选框尺寸。
