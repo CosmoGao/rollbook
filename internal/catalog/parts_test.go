@@ -177,4 +177,63 @@ func TestPartsSearchAndTotals(t *testing.T) {
 	if exact, err := q.Search(ctx, user, hits[1].ID); err != nil || len(exact) != 1 || exact[0].Type != "part" {
 		t.Fatal(exact, err)
 	}
+	zero, err := q.Parts(ctx, user, "", "", "", "m2=0")
+	if err != nil || len(zero.Items) != 1 || zero.Totals["CNY"] != "0.00" || zero.Unknown != 0 {
+		t.Fatal(zero, err)
+	}
+}
+
+func TestPartNumericSpecFilters(t *testing.T) {
+	for _, tc := range []struct {
+		category, key, unit string
+	}{
+		{"memory", "capacity_gb", "GB"}, {"memory", "speed_mts", "MT/s"}, {"psu", "watts", "W"},
+		{"motherboard", "memory_slots", ""}, {"motherboard", "m2", ""}, {"motherboard", "sata", ""},
+		{"cpu", "cores", ""}, {"cpu", "threads", ""},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			ctx, _, s, _, user := serviceSetup(t)
+			q := catalog.Query{Service: s}
+			var wantID string
+			for _, n := range []string{"4", "48", "64"} {
+				change := catalog.PartChange{
+					Part: catalog.PartData{
+						Category: tc.category, State: "idle", Model: "Example-" + n,
+						Specs: map[string]string{tc.key: n},
+					},
+					Quantity: 1,
+					Purchase: &catalog.Purchase{Amount: n, Currency: "CNY"},
+				}
+				if n == "48" {
+					change.Part.Storage = "旧标签 " + tc.key + "=4 / 4 " + tc.unit
+				}
+				raw, err := json.Marshal(change)
+				if err != nil {
+					t.Fatal(err)
+				}
+				saved, err := s.SavePart(ctx, user, "", 0, raw, "盘点", "rest", false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if n == "4" {
+					wantID = saved.(catalog.Part).ID
+				}
+			}
+			terms := []string{tc.key + "=4", tc.key + " = 04"}
+			if tc.unit != "" {
+				terms = append(terms, "4 "+tc.unit, "4"+tc.unit)
+			}
+			for _, term := range terms {
+				got, err := q.Parts(ctx, user, "", tc.category, "", term)
+				if err != nil || len(got.Items) != 1 || got.Items[0].ID != wantID || got.Totals["CNY"] != "4.00" || got.Unknown != 0 {
+					t.Fatalf("%q: %+v %v", term, got, err)
+				}
+			}
+			// 普通关键词仍能按型号片段同时匹配 4 和 48。
+			hits, err := q.Parts(ctx, user, "", tc.category, "", "ample-4")
+			if err != nil || len(hits.Items) != 2 || hits.Totals["CNY"] != "52.00" {
+				t.Fatal(hits, err)
+			}
+		})
+	}
 }

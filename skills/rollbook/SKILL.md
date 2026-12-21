@@ -19,6 +19,8 @@ description: 查询和维护 Rollbook 清册中的硬件配件、站点、主机
 
 `list_parts` 可按 `id` 精确查单件，按 `category`、`state` 筛选，或在 `q` 中输入编号、型号、序列号、存放位置、采购编号、`32 GB`、`capacity_gb=32` 或 `DDR5`。同型号可能有多件，先确认实物编号。每条结果带 `rev`、`part`、`purchase_id`、`purchase`、`quantity` 和可选的 `expires`。汇总直接读 `totals` 和 `unknown_purchases`，套装总价只计一次。配件使用专用接口，不能挂在主机依赖下。
 
+要按数值精确筛选，使用 `规格键=整数`（如 `cores=4`），或在整数后加 `GB`、`W`、`MT/s`。例如 `capacity_gb=4` 和 `4 GB` 都只匹配 4 GB，48 GB 和 64 GB 不会计入汇总。普通关键词仍支持片段匹配。
+
 `save_part`、`POST /api/parts` 和 `rollbook save-part @request.json` 使用同一请求。建档省略 ID，`rev` 为 0，`quantity` 为 1–99。以下示例只提议登记两条内存，待网页批准后逐件补录序列号。
 
 ```json

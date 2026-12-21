@@ -62,14 +62,30 @@ function summary(data: Data, en: boolean) {
     .join(' · ');
 }
 
-export function Parts({ api, en, children }: Props & { children: React.ReactNode }) {
+export function PartsHeading({ api, en }: Props) {
+  const [create, setCreate] = useState(false);
+  return (
+    <div className="hero page-heading">
+      <div>
+        <h1>{en ? 'Hardware parts' : '硬件配件'}</h1>
+        <p className="muted">
+          {en ? 'Track individual units. Kits share one purchase.' : '每件配件独立编号，套装共用一笔采购。'}
+        </p>
+      </div>
+      <Button type="button" onClick={() => setCreate(true)}>
+        {en ? 'New part' : '新建配件'}
+      </Button>
+      {create && <PartDialog api={api} en={en} id="" close={() => setCreate(false)} />}
+    </div>
+  );
+}
+
+export function Parts({ api, en }: Props) {
   const [filter, setFilter] = useState(empty);
   const [query, setQuery] = useState(empty);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
   const [selected, setSelected] = useState(initialID);
-  const [create, setCreate] = useState(false);
-  const trigger = useRef<HTMLElement | null>(null);
   const list = useQuery({
     queryKey: ['parts', 'list', query],
     queryFn: () => api<List>('/api/parts?' + new URLSearchParams(query)),
@@ -81,17 +97,8 @@ export function Parts({ api, en, children }: Props & { children: React.ReactNode
     setPage(1);
   };
   const open = (id: string) => {
-    trigger.current = document.activeElement as HTMLElement;
-    if (id) {
-      setSelected(id);
-      history.replaceState({}, '', partURL + '&id=' + encodeURIComponent(id));
-    } else setCreate(true);
-  };
-  const close = () => {
-    setSelected('');
-    setCreate(false);
-    history.replaceState({}, '', partURL);
-    requestAnimationFrame(() => trigger.current?.focus());
+    setSelected(id);
+    history.replaceState({}, '', partURL + '&id=' + encodeURIComponent(id));
   };
   const rows = list.data?.items || [];
   const pages = Math.max(1, Math.ceil(rows.length / size));
@@ -104,18 +111,6 @@ export function Parts({ api, en, children }: Props & { children: React.ReactNode
     .join(' · ');
   return (
     <>
-      <div className="hero page-heading">
-        <div>
-          <h1>{en ? 'Hardware parts' : '硬件配件'}</h1>
-          <p className="muted">
-            {en ? 'Track individual units. Kits share one purchase.' : '每件配件独立编号，套装共用一笔采购。'}
-          </p>
-        </div>
-        <Button type="button" onClick={() => open('')}>
-          {en ? 'New part' : '新建配件'}
-        </Button>
-      </div>
-      {children}
       <form
         className="filter-toolbar parts-filter"
         onSubmit={(e) => {
@@ -261,7 +256,7 @@ export function Parts({ api, en, children }: Props & { children: React.ReactNode
           )}
         </section>
       )}
-      {(create || selected) && <PartDialog api={api} en={en} id={selected} close={close} />}
+      {selected && <PartDialog api={api} en={en} id={selected} close={() => setSelected('')} />}
     </>
   );
 }
@@ -280,6 +275,7 @@ function PartDialog({ api, en, id, close }: Props & { id: string; close: () => v
   const item = saved || detail.data?.items[0];
   const [original, setOriginal] = useState<Part>();
   const title = useRef<HTMLHeadingElement>(null);
+  const trigger = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (editing) document.querySelector<HTMLElement>('.part-dialog [name=category]')?.focus();
     else title.current?.focus();
@@ -300,6 +296,7 @@ function PartDialog({ api, en, id, close }: Props & { id: string; close: () => v
       setDirty(false);
       return;
     }
+    history.replaceState({}, '', partURL);
     close();
   };
   const success = (next: Part) => {
@@ -322,7 +319,17 @@ function PartDialog({ api, en, id, close }: Props & { id: string; close: () => v
         <Dialog.Overlay className="modal-backdrop" />
         <Dialog.Content
           className="modal radix-modal part-dialog"
-          onCloseAutoFocus={(e) => e.preventDefault()}
+          onOpenAutoFocus={(e) => {
+            trigger.current = document.activeElement as HTMLElement;
+            if (!editing) {
+              e.preventDefault();
+              title.current?.focus();
+            }
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            trigger.current?.focus();
+          }}
         >
           <Dialog.Close className="modal-close" disabled={busy} aria-label={en ? 'Close' : '关闭'}>
             ×

@@ -9,7 +9,7 @@ const path = require('node:path');
 const net = require('node:net');
 const { chromium } = require('playwright');
 
-test('硬件配件真实服务：键盘建档、套装分件、提议审批与浅深主题', { timeout: 120000 }, async () => {
+test('硬件配件真实服务：键盘建档、套装分件、提议审批与浅深主题', { timeout: 120000 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rollbook-parts-'));
   const binary = path.join(dir, 'rollbook');
   const shots = process.env.ROLLBOOK_PART_SHOTS;
@@ -64,8 +64,27 @@ test('硬件配件真实服务：键盘建档、套装分件、提议审批与�
       assert.equal(response.status(), 200);
       return response.json();
     };
-    await page.goto(base + '/assets');
-    await page.getByRole('tab', { name: /站点/ }).press('End');
+    const assertFocusedTab = async (name) => {
+      const tab = page.getByRole('tab', { name, selected: true });
+      await tab.waitFor();
+      assert.ok(await tab.evaluate((node) => node === document.activeElement), String(name));
+    };
+    await t.test('从站点连续按 End 和左方向键，焦点随选中页签移动', async () => {
+      await page.goto(base + '/assets');
+      await page.getByRole('tab', { name: /站点/ }).focus();
+      await page.keyboard.press('End');
+      await assertFocusedTab('硬件配件');
+      await page.keyboard.press('ArrowLeft');
+      await assertFocusedTab(/服务/);
+    });
+    await t.test('从配件按 Home 回到站点，仍可继续用键盘切换', async () => {
+      await page.goto(base + '/assets?tab=parts');
+      await page.getByRole('tab', { name: '硬件配件' }).focus();
+      await page.keyboard.press('Home');
+      await assertFocusedTab(/站点/);
+      await page.keyboard.press('End');
+      await assertFocusedTab('硬件配件');
+    });
     await page.getByText(/暂无配件/).waitFor();
     await button('新建配件').press('Enter');
     await field('category').selectOption('memory');
@@ -101,6 +120,7 @@ test('硬件配件真实服务：键盘建档、套装分件、提议审批与�
     await page.keyboard.press('Escape');
     const list = page.locator('.parts-list');
     await list.getByText(/CNY 489.90/).waitFor();
+    await page.locator('button:focus').filter({ hasText: '新建配件' }).waitFor();
     const ids = await list.locator('.mono').allTextContents();
     assert.equal(ids.length, 2);
     assert.notEqual(ids[0], ids[1]);
@@ -165,6 +185,23 @@ test('硬件配件真实服务：键盘建档、套装分件、提议审批与�
     await page.keyboard.press('Enter');
     await page.locator('.parts-detail').getByText('EXAMPLE-02').waitFor();
     await page.keyboard.press('Escape');
+    await t.test('搜索结果点击和按一次 Enter 均保留目标配件详情和 URL 编号', async () => {
+      for (const action of ['click', 'Enter']) {
+        await page.goto(base + '/search');
+        await page.getByLabel('搜索服务和资产').fill(ids[1]);
+        const result = page.locator('article.search-answer').filter({ hasText: ids[1] });
+        if (action === 'click') await result.click();
+        else await result.press('Enter');
+        await page.locator('.parts-detail').getByText('EXAMPLE-02').waitFor();
+        await page.locator('.part-dialog h2:focus').waitFor();
+        const url = new URL(page.url());
+        assert.equal(url.pathname, '/assets');
+        assert.equal(url.searchParams.get('tab'), 'parts');
+        assert.equal(url.searchParams.get('id'), ids[1]);
+        await page.keyboard.press('Escape');
+        await page.locator('.part-dialog').waitFor({ state: 'detached' });
+      }
+    });
     await post({
       change: {
         quantity: 2,
@@ -237,6 +274,34 @@ test('硬件配件真实服务：键盘建档、套装分件、提议审批与�
     await page.unroute('**/api/parts?**');
     await button('重试').click();
     await list.getByText(/26 件/).waitFor();
+    await t.test('按数值规格筛选只显示完整匹配的实物和采购金额', async () => {
+      for (const gb of ['4', '48', '64']) {
+        await post({
+          change: {
+            quantity: 1,
+            part: { category: 'memory', state: 'idle', model: 'Demo-' + gb, specs: { capacity_gb: gb } },
+            purchase: { amount: gb, currency: 'CNY' },
+          },
+        });
+      }
+      await page.goto(base + '/assets?tab=parts');
+      await page.getByLabel('类别', { exact: true }).selectOption('memory');
+      for (const q of ['4 GB', 'capacity_gb=4']) {
+        const response = page.waitForResponse((r) => {
+          const url = new URL(r.url());
+          return url.pathname === '/api/parts' && url.searchParams.get('q') === q;
+        });
+        const search = page.getByLabel('搜索配件');
+        await search.fill(q);
+        await search.press('Enter');
+        const body = await (await response).json();
+        assert.deepEqual(body.items.map((item) => item.part.specs.capacity_gb), ['4']);
+        assert.deepEqual(body.totals, { CNY: '4.00' });
+        await page.locator('.parts-list[aria-busy=false]').waitFor();
+        assert.deepEqual(await list.locator('tbody .mono').allTextContents(), [body.items[0].id]);
+        assert.match(await list.getByRole('status').innerText(), /1 件.*CNY 4\.00/);
+      }
+    });
     await page.evaluate(() => localStorage.setItem('rollbook.language', 'en'));
     await page.goto(base + '/assets?tab=parts&id=' + encodeURIComponent(ids[1]));
     await page.locator('.parts-detail').getByText('In repair').waitFor();

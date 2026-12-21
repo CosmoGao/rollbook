@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { QueryClientProvider, useQueries, useQuery } from '@tanstack/react-query';
-import { Parts } from './Parts';
+import { Parts, PartsHeading } from './Parts';
 import { Button } from './components/ui/button';
 import { StatusBadge } from './components/ui/badge';
 import { CopyButton } from './components/ui/copy-button';
@@ -289,11 +289,14 @@ function Assets({
       </select>
     </div>
   );
+  // 两种视图共用同一层级的页签，切换时保留当前按钮和键盘焦点。
   if (isPart)
     return (
-      <Parts api={api} en={en}>
+      <>
+        <PartsHeading api={api} en={en} />
         {typeBar}
-      </Parts>
+        <Parts api={api} en={en} />
+      </>
     );
 
   return (

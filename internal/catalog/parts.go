@@ -119,6 +119,12 @@ var PartSpecs = map[string][]string{
 	"other":       {"description"},
 }
 
+// 数值规格与固定单位共用于校验及筛选。槽数、接口数等计数不带单位。
+var numericPartSpecs = map[string]string{
+	"capacity_gb": "gb", "watts": "w", "speed_mts": "mt/s",
+	"memory_slots": "", "m2": "", "sata": "", "cores": "", "threads": "",
+}
+
 func (d PartData) validate() error {
 	keys, ok := PartSpecs[d.Category]
 	if !ok {
@@ -137,12 +143,12 @@ func (d PartData) validate() error {
 		if strings.TrimSpace(v) == "" {
 			return invalidField(k, "字段值不符合模型约束", "非空字符串")
 		}
-		switch k {
-		case "ecc", "redundant":
+		if k == "ecc" || k == "redundant" {
 			if v != "yes" && v != "no" {
 				return invalidField(k, "字段值不符合模型约束", "yes / no")
 			}
-		case "capacity_gb", "watts", "speed_mts", "memory_slots", "m2", "sata", "cores", "threads":
+		}
+		if _, numeric := numericPartSpecs[k]; numeric {
 			n, e := strconv.ParseUint(v, 10, 32)
 			if e != nil || (n == 0 && !slices.Contains([]string{"memory_slots", "m2", "sata"}, k)) {
 				return invalidField(k, "请输入有效的规格整数", "")
@@ -253,6 +259,53 @@ type PartList struct {
 	Unknown int               `json:"unknown_purchases"`
 }
 
+// 明确的数值条件只比较对应规格，避免型号、其他字段或相邻容量污染采购合计。
+func partMatcher(term string) func(Part) bool {
+	term = strings.ToLower(strings.TrimSpace(term))
+	key, value, keyed := strings.Cut(term, "=")
+	key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+	if !keyed {
+		for k, unit := range numericPartSpecs {
+			if unit == "" || !strings.HasSuffix(term, unit) {
+				continue
+			}
+			number := strings.TrimSpace(strings.TrimSuffix(term, unit))
+			if _, err := strconv.ParseUint(number, 10, 64); err == nil {
+				key, value, keyed = k, number, true
+				break
+			}
+		}
+	}
+	if _, numeric := numericPartSpecs[key]; keyed && numeric {
+		want, err := strconv.ParseUint(value, 10, 32)
+		if err != nil {
+			return func(Part) bool { return false }
+		}
+		return func(item Part) bool {
+			v, ok := item.Data.Specs[key]
+			if !ok {
+				return false
+			}
+			got, err := strconv.ParseUint(v, 10, 32)
+			return err == nil && got == want
+		}
+	}
+	contains := func(v string) bool { return strings.Contains(strings.ToLower(v), term) }
+	return func(item Part) bool {
+		d := item.Data
+		if term == "" || contains(item.ID) || contains(item.PurchaseID) || contains(d.Brand+" "+d.Model) ||
+			contains(d.Serial) || contains(d.Storage) || contains(d.Category) {
+			return true
+		}
+		for k, v := range d.Specs {
+			if unit := numericPartSpecs[k]; contains(k+"="+v) || (unit != "" && contains(v+" "+unit)) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
 func (q Query) Parts(ctx context.Context, p auth.Principal, id, category, state, term string) (PartList, error) {
 	result := PartList{Items: []Part{}, Totals: map[string]string{}}
 	if err := auth.Authorize(p, auth.View, ""); err != nil {
@@ -265,30 +318,13 @@ func (q Query) Parts(ctx context.Context, p auth.Principal, id, category, state,
 	defer rows.Close()
 	seen := map[string]bool{}
 	totals := map[string]*big.Rat{}
-	term = strings.ToLower(strings.TrimSpace(term))
+	matches := partMatcher(term)
 	for rows.Next() {
 		item, err := scanPart(rows)
 		if err != nil {
 			return result, err
 		}
-		d := item.Data
-		values := []string{item.ID, item.PurchaseID, d.Brand, d.Model, d.Serial, d.Storage, d.Category}
-		for _, k := range PartSpecs[d.Category] {
-			v, ok := d.Specs[k]
-			if !ok {
-				continue
-			}
-			values = append(values, k+"="+v)
-			switch k {
-			case "watts":
-				values = append(values, v+" W")
-			case "capacity_gb":
-				values = append(values, v+" GB")
-			case "speed_mts":
-				values = append(values, v+" MT/s")
-			}
-		}
-		if !slices.ContainsFunc(values, func(v string) bool { return strings.Contains(strings.ToLower(v), term) }) && !strings.Contains(strings.ToLower(d.Brand+" "+d.Model), term) {
+		if !matches(item) {
 			continue
 		}
 		result.Items = append(result.Items, item)
