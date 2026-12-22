@@ -2,37 +2,59 @@
 
 Rollbook is a self-hosted service and asset catalog for homes and small businesses. Run it on a trusted network. The UI follows the browser language until you select English or Chinese; that choice is saved in the browser. See the [Chinese README](README.md), [changelog](CHANGELOG.md), and [release checklist](docs/releasing.md).
 
-## Hardware parts (unreleased)
+## v0.16.0 Hardware management
 
-Open **Assets → Hardware parts** to register individual HDDs, SSDs, memory modules, power supplies, motherboards, CPUs and other parts. Add serial numbers, storage locations and warranty information later if needed. For a 2 × 32 GB kit, enter 2 units, 32 GB per unit and the total price. Each unit has its own ID and condition. Filters count each matching purchase once per currency. Unknown amounts are separate from zero.
+Track each unit from purchase through installation and retirement, then use available stock to estimate what to buy for an upgrade. See the [release notes](docs/release-notes-v0.16.0.md) for release status. Read [Upgrade and rollback](#upgrade-and-rollback) before migrating from `v0.15.0`. The four migrations are irreversible.
 
-Find parts by ID or model in global search. Use `GET /api/parts?q=DDR5` or `rollbook parts DDR5` to look up a part and its revision. MCP exposes `list_parts` and `save_part`. Send the same request to `POST /api/parts` or `rollbook save-part @request.json`. See the [kit example](skills/rollbook/SKILL.md#硬件配件). An explicit warranty end date wins. Otherwise add calendar months to the purchase date, clamping to the last day of the target month. Missing inputs leave expiry unknown.
+### Hardware parts and kits
 
-Open **Manage parts** on a physical device to install stock or replace just PSU1 while leaving PSU2 in place. Select a part to see its current location, shared purchase and movement history. **Replace board** asks for the old board's destination and a slot check for each retained part. The device ID, IPs and services stay unchanged.
+Open **Assets → Hardware parts** (`/assets?tab=parts`) to register individual HDDs, SSDs, memory modules, power supplies, motherboards, CPUs and other parts. Choose a category, condition and quantity and give a reason. Add serial numbers, storage locations and warranty information later if needed. For a 2 × 32 GB kit, enter 2 units, 32 GB per unit and the total price. Each unit has its own ID and condition. Filter by model, specification (such as `DDR5`), category or condition. Totals count each matching purchase once per currency. Unknown amounts are separate from zero.
 
-Temporary shutdown keeps parts installed. Permanent retirement requires an explicit destination for every part. Use the offline preview first if you need to release IPs or deactivate related services. You cannot delete a device referenced by a pending move or movement history. Query installations with `rollbook parts --host host:nas` and history with `rollbook parts --id <part-id>`. Use MCP `move_parts` or `rollbook move-parts @request.json` to [propose a transfer](skills/rollbook/SKILL.md#装拆与移装).
+Record exact decimal amounts with a currency. Enter `0` for a free item and leave unknown amounts blank. An explicit warranty end date takes precedence. Otherwise add calendar months to the purchase date, using the last day of the target month if needed. Missing inputs leave expiry unknown. Find parts by ID or model in global search. See the [warranty rules](docs/design.md#硬件配件) and [kit example](skills/rollbook/SKILL.md#硬件配件).
 
-## Monitors (unreleased)
+### Installation, board replacement and retirement
 
-In **Assets → Devices & hosts**, create a monitor or edit an **Other device** and explicitly select **Monitor**. The original ID, model, location, aliases, tags, notes and audit trail stay with the device. A monitor needs no computer, OS, IP or management URL. Edit its location and usage as it moves. Track its purchase date, amount paid, currency, warranty and planned replacement date and reason.
+Open **Manage parts** on a physical device to install stock or replace just PSU1 while leaving PSU2 in place. Select a part to see its current location, shared purchase and movement history. Each unit can be installed in only one place. A named slot can hold only one part per device. On an active device with a motherboard installed, **Replace board** asks for the old board's destination and a slot check for each retained part. The device ID, IPs and services stay unchanged.
+
+Temporary deactivation preserves installations and plans. **Retire device** is permanent and requires an explicit destination for every part. Use the offline preview first if you need to release IPs or deactivate related services. You cannot delete a device referenced by a pending move or movement history. See the [transfer proposal](skills/rollbook/SKILL.md#装拆与移装) for a batch move. A conflict rolls back the entire batch.
+
+### Monitors
+
+In **Assets → Devices & hosts** (`/assets/hosts`), create a monitor or edit an **Other device** and explicitly select **Monitor**. The original ID, model, location, aliases, tags, notes and audit trail stay with the device. A monitor needs no computer, OS, IP or management URL. Edit its location and usage as it moves. Track its purchase date, amount paid, currency, warranty and planned replacement date and reason.
 
 Review any pending part moves for the device before converting it. Devices with a part installation history cannot become monitors. Select **Unassigned site** to filter by a specific location outside a site. You can convert, edit and move devices without IP addresses there. Devices with IP addresses require a location in a site with matching networks.
 
 When you change the location hierarchy or add or edit a network, each monitor IP must still reference the unique longest-prefix match at its site. Rollbook lists the affected monitors and IP addresses and rejects conflicting changes. Resolve the bindings first or include the correct references in the same merge import. A conflict rolls back the entire merge or restore.
 
-Select **Monitor**, a location, **Idle**, **4K UHD** and **USB-C**. Enter `65` as minimum USB-C power. Each result shows its own refresh rate and power. Leave unknown power blank and use `0` for confirmed zero output. Use MCP `list_monitors` or `rollbook monitors --state idle --resolution 4K --interface USB-C --min-usb-c-watts 65`. See the [proposal example](skills/rollbook/SKILL.md#显示器).
+Select **Monitor**, a location, **Idle**, **4K UHD** and **USB-C**. Enter `65` as minimum USB-C power. Each result shows its own refresh rate and power. Leave unknown power blank and use `0` for confirmed zero output. See the [proposal example](skills/rollbook/SKILL.md#显示器).
 
-## Quarterly hardware plans (unreleased)
+### Quarterly hardware plans
 
-Open **Assets → Quarterly plans** and choose a reference date. The 90-day warranty window includes today and day 90. Filter separately for expired, covered or unknown warranties. Replacement reminders come from part and monitor records. Only explicit plans affect the budget.
+Open **Assets → Quarterly plans** (`/assets?tab=plans`) and choose a reference date. The 90-day warranty window includes the reference date and day 90. Filter separately for expired, covered or unknown warranties. Replacement reminders come from part and monitor records. Only explicit plans affect the budget.
 
-For a 64 GB to 128 GB upgrade, set a target of four modules, select the two installed 32 GB units to retain and enter CNY 350 per new module. The initial estimate is CNY 700. Filter spares by `32 GB`, check compatibility and reserve one to bring the estimate down to CNY 350. Releasing it restores CNY 700. Installing it on the target device fulfills the reservation. Repair or retirement releases it. Check the calculation details for unit IDs and history.
+For a 64 GB to 128 GB upgrade, set a target of four modules, select the two installed 32 GB units to retain and enter CNY 350 per new module. The initial estimate is CNY 700. In **Reserve spare**, filter by `32 GB`, check compatibility and reserve one to bring the estimate down to CNY 350. Releasing it restores CNY 700. Installing it on the target device fulfills the reservation. Repair or retirement releases it. Check the calculation details for unit IDs and history.
 
-Returning a repaired part to stock requires a new reservation. Approving device retirement once cancels all its current plans and releases their reservations, including those added after the request. Catalog and full restores check reservations against confirmed specifications and movement history before replacing any live data.
+Returning a repaired part to stock requires a new reservation. Approving device retirement once, individually or in a batch, cancels all current plans for that device and releases their reservations, including those added after the request. Catalog and full restores check reservations against confirmed specifications and movement history before replacing any live data.
 
-Group demand by device, category and quarter. A monitor has its own plan. Use a target of zero for retirement without replacement. Leave unknown prices blank. Totals are separate per currency and exclude historical payments. Use MCP `list_plans` and `change_plan` or `rollbook plans --category memory --q 32GB` and `rollbook change-plan @request.json`. API key reservations require web approval. See the [examples](skills/rollbook/SKILL.md#季度更新清单).
+Group demand by device, category and quarter. A monitor has its own plan. Use a target of zero for retirement without replacement. Leave unknown prices blank. Subtract retained and confirmed reused units from the target, with a minimum shortfall of zero. Totals are separate per currency and exclude historical payments. See the [query and proposal examples](skills/rollbook/SKILL.md#季度更新清单).
 
-Migrations `019_parts.sql`, `020_part_moves.sql`, `021_monitors.sql` and `022_hardware_plans.sql` are forward-only. Stop the service and snapshot the data and backup volumes before upgrading. Catalog and full YAML backups preserve purchases, units, movement history, device retirements, monitor records, quarterly plans and reservations. Restoring a legacy backup clears data in tables absent from that backup.
+### Hardware interfaces
+
+Replace the fictional IDs with real ones and prepare the appropriate `request.json` using the [Skill](skills/rollbook/SKILL.md). Give a reason for each change and read the latest `rev` before editing. In quarterly queries, `category` and `q` only filter available spares. Check compatibility manually.
+
+| Action | REST | MCP | CLI |
+| --- | --- | --- | --- |
+| Find parts | `GET /api/parts?q=DDR5` | `list_parts` | `rollbook parts DDR5` |
+| Installed parts | `GET /api/parts?host_id=host:nas` | `list_parts` | `rollbook parts --host host:nas` |
+| Part history | `GET /api/parts?id=part:012345abcdef-01` | `list_parts` | `rollbook parts --id part:012345abcdef-01` |
+| Register or edit | `POST /api/parts` | `save_part` | `rollbook save-part @request.json` |
+| Move parts, replace a board or retire a device | `POST /api/parts/moves` | `move_parts` | `rollbook move-parts @request.json` |
+| Find monitors | `GET /api/monitors?state=idle&resolution=4K&interface=USB-C&min_usb_c_watts=65` | `list_monitors` | `rollbook monitors --state idle --resolution 4K --interface USB-C --min-usb-c-watts 65` |
+| Propose a monitor conversion | `POST /api/changes/proposals` | `propose_change` | `rollbook propose host:screen --set kind=monitor --set 'monitor={"state":"unknown"}' --reason 'Check display label'` |
+| Quarterly plans | `GET /api/plans?category=memory&q=32GB` | `list_plans` | `rollbook plans --category memory --q 32GB` |
+| Change plans or reservations | `POST /api/plans` | `change_plan` | `rollbook change-plan @request.json` |
+
+A `read` key can query, a `propose` key submits proposals and a `write` key can apply permitted changes directly. **Spare reservations and permanent device retirement requested with any API key require web approval in To do (`/pending`).** Pending reservations do not lock inventory. Keep passwords, tokens and private keys out of the catalog, notes and reasons. Record only vault references.
 
 ## v0.15.0 unified settings and UI refresh
 
@@ -56,7 +78,7 @@ At System Settings → Feishu (now unified at `/settings?section=feishu`), a dis
 
 Search shortcuts, theme selection, write-only authentication credentials, the lockout recovery path, existing Key permissions, and signed-in web-user permissions retain their behavior. Real LDAP, OIDC, and Feishu IdPs have not been integration tested; no site-wide RBAC or group mapping was added. Keep local sign-in and production provider configuration unchanged; do not enable an external provider as part of this upgrade.
 
-Compared with `v0.12.0`, there is no new database migration or key scheme change; the HTTP API public-origin and settings-validation behavior did change. Before upgrading, stop the service and save a full file-level `/data` snapshot (including SQLite database, `-wal`, and `-shm`) and a separate `/backups` volume if used. Preserve original environment variables, `ROLLBOOK_AUTH_PEPPER` or its `_FILE` file, provider environment variables or `_FILE` files, and key material needed to decrypt provider settings. Verify restoration in an isolated environment. Full YAML cannot replace the snapshot or restore page credentials. To roll back, stop the service, restore the complete pre-upgrade snapshot, original configuration, and keys, then run the official `v0.12.0` image; do not point it at upgraded data. If the original pepper is lost or changed, run `rollbook auth local-login enable` locally first to preserve recovery access, then re-enter page credentials. See [Upgrade and rollback](#upgrade-and-rollback) for the stop and snapshot example; its `v0.12.0` upgrade procedure is historical.
+Compared with `v0.12.0`, there is no new database migration or key scheme change; the HTTP API public-origin and settings-validation behavior did change. Before upgrading, stop the service and save a full file-level `/data` snapshot (including SQLite database, `-wal`, and `-shm`) and a separate `/backups` volume if used. Preserve original environment variables, `ROLLBOOK_AUTH_PEPPER` or its `_FILE` file, provider environment variables or `_FILE` files, and key material needed to decrypt provider settings. Verify restoration in an isolated environment. Full YAML cannot replace the snapshot or restore page credentials. To roll back, stop the service, restore the complete pre-upgrade snapshot, original configuration, and keys, then run the official `v0.12.0` image; do not point it at upgraded data. If the original pepper is lost or changed, run `rollbook auth local-login enable` locally first to preserve recovery access, then re-enter page credentials. See [Upgrade and rollback](#upgrade-and-rollback) for the stop and snapshot example.
 
 ## v0.12.0 text control focus fix
 
@@ -115,18 +137,19 @@ Keep a complete database volume snapshot before upgrading. v0.7.0 migrates the S
 Go 1.24 or newer is required. From the repository root:
 
 ```sh
+go test ./...
 export ROLLBOOK_AUTH_PEPPER="$(openssl rand -hex 32)"
 go run ./cmd/rollbook bootstrap-user owner
 go run ./cmd/rollbook serve
 ```
 
-The first command creates a pepper for this local shell. Keep the same pepper across restarts in a real deployment; a changed pepper can invalidate credentials. `bootstrap-user` reads the password interactively. The default address is `127.0.0.1:8080`, the database is `./data/rollbook.db`, `/healthz` returns `ok`, and `/` serves the UI. `ROLLBOOK_LISTEN_ADDR` and `ROLLBOOK_DB_PATH` override the defaults. Startup applies forward-only database migrations. SQLite uses WAL, foreign keys, and FTS5.
+The export command creates a pepper for this local shell. Keep the same pepper across restarts in a real deployment; a changed pepper can invalidate credentials. `bootstrap-user` reads the password interactively. The default address is `127.0.0.1:8080`, the database is `./data/rollbook.db`, `/healthz` returns `ok`, and `/` serves the UI. `ROLLBOOK_LISTEN_ADDR` and `ROLLBOOK_DB_PATH` override the defaults. Startup applies forward-only database migrations. SQLite uses WAL, foreign keys, and FTS5.
 
 The first account can also be created on the first `serve` by setting `ROLLBOOK_BOOTSTRAP_USER` and exactly one of `ROLLBOOK_BOOTSTRAP_PASSWORD` or `ROLLBOOK_BOOTSTRAP_PASSWORD_FILE`. Remove these settings after setup. Existing accounts and passwords are never replaced by startup bootstrap. `ROLLBOOK_AUTH_PEPPER` must be at least 32 bytes, or use `ROLLBOOK_AUTH_PEPPER_FILE`; do not set both. The file is read as raw bytes, including a trailing newline. Never commit the pepper.
 
 New and reset passwords need at least eight characters and at least three of uppercase, lowercase, digits, and symbols. They cannot contain the username (case insensitive), match common passwords, or exceed bcrypt's 72-byte limit. Existing passwords remain valid. Changing a password in the UI revokes all sessions. A local administrator can run `rollbook reset-password owner`; it reads the new password interactively, operates on the existing `ROLLBOOK_DB_PATH`, and revokes that user's sessions. The login limiter counts by normalized account and client IP; by default five failures lock login for 15 minutes, with exponential backoff up to an hour. `ROLLBOOK_LOGIN_THRESHOLD`, `ROLLBOOK_LOGIN_LOCK_DURATION`, and `ROLLBOOK_LOGIN_MAX_BACKOFF` adjust this. Only configure `ROLLBOOK_TRUSTED_PROXY_CIDRS` for a trusted single-hop proxy; otherwise the server uses the TCP peer IP and ignores `X-Forwarded-For`.
 
-REST is under `/api/`, Streamable HTTP MCP under `/mcp`; both use `Authorization: Bearer <key>`. The UI uses a session cookie that is `Secure` by default. Key values are displayed only once. A `read` key queries; `propose` submits changes for web approval; `write` applies changes directly. Never store passwords or tokens in catalog notes or reasons. Credential objects should refer to a separate vault. Pending imports are limited to ten per submitter and 100 globally and expire after seven days; startup and hourly cleanup remove the source file while retaining audit metadata.
+REST is under `/api/`, Streamable HTTP MCP under `/mcp`; both use `Authorization: Bearer <key>`. The UI uses a session cookie that is `Secure` by default. Use HTTPS for sign-in. Key values are displayed only once. A `read` key queries; `propose` submits changes for web approval; `write` can apply permitted changes directly, subject to the hardware approval rules above. Never store passwords or tokens in catalog notes or reasons. Credential objects should refer to a separate vault. Pending imports are limited to ten per submitter and 100 globally and expire after seven days; startup and hourly cleanup remove the source file while retaining audit metadata.
 
 ## Web UI
 
@@ -142,22 +165,38 @@ Overview surfaces pending proposals, assets needing verification, and new upstre
 
 ## Install and version
 
-Tagged releases provide a multi-architecture GHCR image, Linux/macOS/Windows amd64 and arm64 CLI archives, `SHA256SUMS`, and `install.sh`. Linux/macOS users can download and run the release's `install.sh` to install under `~/.local/bin`; set `ROLLBOOK_VERSION=v0.14.0` to pin the verified release or `ROLLBOOK_INSTALL_DIR` to choose a destination. Windows users should choose an archive and verify its checksum. The installer only replaces the local CLI. `rollbook version`, the sign-in screen, footer, `GET /api/version`, and MCP `initialize.serverInfo` report the same build version.
+Tagged releases provide a multi-architecture GHCR image, Linux/macOS/Windows amd64 and arm64 CLI archives, `SHA256SUMS`, and `install.sh`. Linux/macOS users can download and run the release's `install.sh` to install under `~/.local/bin`; run `ROLLBOOK_VERSION=v0.15.0 sh install.sh` to pin the previous release or set `ROLLBOOK_INSTALL_DIR` to choose a destination. The installer accepts a version number only. Hardware commands require the matching `v0.16.0` CLI and server. Before release, build from this source with `go build -o rollbook ./cmd/rollbook` and run `./rollbook`. Windows users should choose an archive and verify its checksum. The installer only replaces the local CLI. `rollbook version`, the sign-in screen, footer, `GET /api/version`, and MCP `initialize.serverInfo` report the same build version.
 
 YAML backups use `schema_version: 1`; unsupported versions are rejected. Newer databases may not be readable by older binaries. Make a full file-level snapshot before upgrading. The CLI uses REST. Run `rollbook login` to enter a server URL and key without echoing the key; the profile is stored in the user config directory with mode `0600`. `rollbook --profile home login` creates another profile. `ROLLBOOK_URL` and `ROLLBOOK_KEY` override the chosen profile for a process. With no configured URL, it defaults to `http://127.0.0.1:8080`. `--output json|yaml|table` controls REST output; `export` always writes YAML. `rollbook completion bash|zsh|fish` generates shell completion.
+
+Use the commands individually. Replace sample IDs and files and check that the location exists before creating a host.
 
 ```sh
 rollbook search Overleaf
 rollbook get service:overleaf
 rollbook --output table site location:home
+rollbook create '{"id":"host:demo","type":"host","name":"Demo","fields":{"kind":"physical","location_id":"location:home"}}' 'Register workstation'
+rollbook update host:demo --set name=Demo2 --reason 'Correct label'
+rollbook propose host:demo --set fields.model=Example --reason 'Confirm model'
+rollbook propose create @new-service.json 'Register service'
+rollbook note host:demo --body 'Checked' --kind 运维笔记 --reason 'Inspection'
+rollbook verify host:demo --reason 'Checked on site'
+rollbook changes --pending
 rollbook topology service:overleaf --depth 2
 rollbook topology service:overleaf --view access
+rollbook topology host:server --depth 2
+rollbook network network:example
 rollbook versions --outdated
-rollbook changes --pending
+rollbook versions --check
 rollbook context get
+rollbook context put @context.json
 ```
 
-For writes, use `rollbook create @asset.json 'reason'`, `rollbook update <id> --set name=value --reason 'reason'`, or `rollbook propose <id> --set name=value --reason 'reason'`. `rollbook note` and `rollbook verify` are also available. When a command omits `--rev`, the CLI reads the current revision first; retry after a 409 conflict by fetching the object again. REST and MCP create/update accept English enum aliases such as `active` and `physical`, but responses and stored values remain Chinese for compatibility. REST errors honor `Accept-Language: en` or `X-Rollbook-Language: en` without changing codes or status. MCP also supports resources and prompts; inspect `tools/list` for schemas.
+When `update`, `propose`, `note` or `verify` omits `--rev`, the CLI fetches the current revision first. After a 409 conflict, read the object again and compare changes before retrying. Use `--set` for fields like `name` or `fields.kind`. Quote values containing spaces. JSON numbers, booleans and objects are parsed as JSON. Use `rollbook propose <id> --action delete --reason 'reason'` to propose deletion. A new context file must include an `id`. For an update include `id`, `rev`, `body_md` and `reason`.
+
+Topology is also available through `GET /api/services/{id}/topology`, `GET /api/hosts/{id}/topology` and the MCP `topology` tool. Use `view=access` for the path from the endpoint through the reverse proxy, service and host to its parent. The default graph includes `nodes`, `edges` and `details`.
+
+REST and MCP create/update accept English enum aliases such as `active` and `physical`, but responses and stored values remain Chinese for compatibility. REST errors honor `Accept-Language: en` or `X-Rollbook-Language: en` without changing codes or status. MCP also supports resources and prompts; inspect `tools/list` for schemas.
 
 ## From an empty catalog to the first query
 
@@ -165,31 +204,31 @@ For writes, use `rollbook create @asset.json 'reason'`, `rollbook update <id> --
 2. In **Agent access**, create a `read` key and copy it immediately. The page shows HTTP MCP configuration for the current site URL, stdio configuration, a Skill zip download, and a link to the matching CLI Release. Configuration snippets use a placeholder by default; the one-time key appears only if explicitly selected in its creation dialog. Keep snippets containing keys in protected local files.
 3. Download `rollbook-skill.zip` while signed in, extract `rollbook/SKILL.md` into the client's skills directory, and configure MCP. For example, Codex can use `~/.agents/skills/rollbook/`, Claude Code `~/.claude/skills/rollbook/`, and Cursor `.cursor/skills/rollbook/`. The zip requires a web session. The source Skill is also at [`skills/rollbook/SKILL.md`](skills/rollbook/SKILL.md).
 
-For an HTTP MCP client, point its Streamable HTTP connection at `https://your-rollbook-host/mcp` and send `Authorization: Bearer <key>`. For a stdio-only client, install the CLI, run `rollbook login` as the same user, then configure `{"mcpServers":{"rollbook":{"command":"rollbook","args":["mcp"]}}}`. Alternatively set `ROLLBOOK_URL` and `ROLLBOOK_KEY` for that client process. The bridge reads newline-delimited JSON-RPC and writes only protocol messages to stdout. A `propose` key permits agent-submitted changes for human review; grant a `write` key only to a trusted agent.
+For an HTTP MCP client, point its Streamable HTTP connection at `https://rollbook.example.invalid/mcp` (replace the example host) and send `Authorization: Bearer <key>`. For a stdio-only client, install the CLI, run `rollbook login` as the same user, then configure `{"mcpServers":{"rollbook":{"command":"rollbook","args":["mcp"]}}}`. Alternatively set `ROLLBOOK_URL` and `ROLLBOOK_KEY` for that client process. The bridge reads newline-delimited JSON-RPC and writes only protocol messages to stdout. A `propose` key permits agent-submitted changes for human review. Grant a `write` key only to a trusted agent. [Hardware approval rules](#hardware-interfaces) still apply. To verify the CLI, run `rollbook login` and then `rollbook search 示例`.
 
 ## Upstream version checks
 
-Set a service's `upstream_json` to a supported public provider, for example `{"provider":"github_releases","repository":"owner/repo"}`, `{"provider":"docker_hub","image":"namespace/image"}`, or `{"provider":"endoflife_date","product":"go"}`. Identifiers are not arbitrary URLs. GitHub uses the latest stable Release, Docker Hub compares suitable tags among at most 100 tags, and endoflife.date uses its v1 API. `tag_prefix` and `tag_regex` can narrow tags. Automatic checks run at startup and hourly; successfully checked records are rechecked within 24 hours. A web user or direct-write key can trigger `POST /api/versions/check` or MCP `check_versions`. Failed checks preserve the last successful value. Optional Feishu/WeCom webhook alerts are off by default, send at most a daily summary for updates or approaching end of support, and do not export webhook URLs in YAML backups.
+Set a service's `upstream_json` to a supported public provider, for example `{"provider":"github_releases","repository":"owner/repo"}`, `{"provider":"docker_hub","image":"namespace/image"}`, or `{"provider":"endoflife_date","product":"go"}`. Identifiers are not arbitrary URLs. GitHub uses the latest stable Release, Docker Hub compares suitable tags among at most 100 tags, and endoflife.date uses its v1 API. `tag_prefix` and `tag_regex` can narrow tags. Automatic checks run at startup and hourly; successfully checked records are rechecked within 24 hours. A web user or direct-write key can trigger `POST /api/versions/check` or MCP `check_versions`. Failed checks preserve the last successful value. Configure optional Feishu or WeCom webhook alerts in **To do → New versions** (`/pending?tab=outdated`). They are off by default and send at most a daily summary for updates or approaching end of support. Webhook URLs and delivery records stay in the local database, outside YAML backups. File-level snapshots include both.
 
 ## Docker Compose deployment
 
-Requires Docker Engine and Compose. In the repository root, pin a verified release in `.env` for production (`v0.15.0` is the latest verified formal release); the example defaults to `latest` for a trial. Run:
+Requires Docker Engine and Compose. Use the following trial setup only in a fresh checkout. The default tag is `latest`. Pin a verified version and digest in `.env` for production. For an existing instance, follow [Upgrade and rollback](#upgrade-and-rollback) to avoid overwriting configuration or regenerating the pepper.
 
 ```sh
+umask 077
 cp .env.example .env
 mkdir -p secrets
-umask 077
 openssl rand -hex 32 | tr -d '\n' > secrets/auth_pepper
 docker compose up -d
 docker compose ps
 curl -fsS http://127.0.0.1:8080/healthz
 ```
 
-The `rollbook` container should become healthy and `/healthz` return `ok`. `secret-init` copies the pepper into a volume readable only by UID 10001; `rollbook` mounts it read-only. Keep the original file, permissions, and pepper stable across rebuilds. The default Compose binds port 8080 to loopback and persists `/data` and `/backups`. `docker compose down` preserves volumes; never use `down -v` for an upgrade. If replacing named volumes with host bind mounts, ensure both data and backup directories are writable by UID/GID `10001:10001` (for example `sudo chown -R 10001:10001 /srv/rollbook/data /srv/rollbook/backups`).
+The `rollbook` container should become healthy and `/healthz` return `ok`. `secret-init` copies the pepper into a volume readable only by UID 10001; `rollbook` mounts it read-only. Keep the original file, permissions, and pepper stable across rebuilds. The default Compose binds port 8080 to loopback and persists `/data` and `/backups`. `docker compose down` preserves volumes; never use `down -v` for an upgrade. For bind mounts, persist both directories and grant UID/GID `10001:10001` read and write access. Set `ROLLBOOK_BACKUP_DIR=/backups` in `.env` to store YAML backups on the separate volume. Copy them periodically to a secure location. Keep `secrets/auth_pepper` at mode `0600`. The service reads `/run/secrets/auth_pepper`. Do not also set `ROLLBOOK_AUTH_PEPPER`.
 
 To create the first admin with a Docker secret, set `ROLLBOOK_BOOTSTRAP_USER=owner` in `.env`, then run:
 
-```sh
+```bash
 umask 077
 read -rsp 'New admin password: ' bootstrap_password; printf '\n'
 printf '%s' "$bootstrap_password" > secrets/bootstrap_password
@@ -197,38 +236,49 @@ unset bootstrap_password
 docker compose -f compose.yaml -f compose.bootstrap.yaml up -d
 ```
 
-After the first sign-in, remove the bootstrap setting and password file and run `docker compose up -d`. The optional override is not needed for normal startup. Alternatively, run `docker compose run --rm -it rollbook bootstrap-user owner` and enter a new password interactively. Do not set both bootstrap password sources. Existing users are never overwritten.
+After the first sign-in, remove the bootstrap setting and password file and run `docker compose up -d`. The optional override is unnecessary for normal startup. Use `ROLLBOOK_BOOTSTRAP_PASSWORD` only for local testing with explicit pass-through in `rollbook.environment` because Compose and the container environment expose the password. Do not set both bootstrap password sources. Existing users are never overwritten. For interactive setup, choose one command and enter a password when prompted.
+
+```sh
+docker compose run --rm -it rollbook bootstrap-user owner
+# For a running service
+docker compose exec rollbook rollbook bootstrap-user owner
+```
 
 Put HTTPS in front of the service before signing in from another machine. With TLS termination at a reverse proxy, add `ROLLBOOK_TRUSTED_PROXY_CIDRS: ${ROLLBOOK_TRUSTED_PROXY_CIDRS:-}` to `rollbook.environment` in `compose.yaml`, and set the variable in `.env` to the proxy's *immediate TCP source* CIDR, such as `127.0.0.1/32` for a same-host proxy. The shipped Compose file does not pass this variable through automatically. Configure the proxy to overwrite `X-Forwarded-Proto` and remove or normalize client-supplied `X-Forwarded-Proto` and `Forwarded` headers. For Nginx, use `proxy_set_header X-Forwarded-Proto $scheme;`. The server only trusts headers from configured TCP peers; direct TLS remains secure. Protocol warnings and session/CSRF cookie `Secure` flags follow each request. Do not expose the backend publicly.
 
-For direct HTTP testing only on a trusted network, set `ROLLBOOK_BIND_ADDR` to the desired host interface and `ROLLBOOK_ALLOW_INSECURE_HTTP=true` in `.env`, then run `docker compose up -d`. Otherwise HTTP login is rejected. HTTP sends passwords and keys in plaintext.
+For direct HTTP testing only on a trusted network, set `ROLLBOOK_BIND_ADDR` to the desired host interface and `ROLLBOOK_ALLOW_INSECURE_HTTP=true` in `.env`, then run `docker compose up -d`. Otherwise HTTP login is rejected. HTTP sends passwords and keys in plaintext. HTTP testing removes the Secure flag from session and CSRF cookies on HTTP requests.
 
 ### Upgrade and rollback
 
-Before upgrading from `v0.14.0` to released [v0.15.0](https://github.com/CosmoGao/rollbook/releases/tag/v0.15.0), use the verified official image `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`. Do not treat `main`, `latest`, or `sha-*` as a formal release; **tag pushes in CI only publish images and the Release and never touch production hosts automatically**. Source verification confirms **no new database migrations and no Go backend API, permission, or key-scheme changes** relative to `v0.14.0`, yet you must still stop the service and use the commands below to save complete file-level snapshots of `/data` (including the SQLite database, `-wal`, and `-shm`) and any separate `/backups` volume, preserve the original `.env`, `ROLLBOOK_AUTH_PEPPER` (or `_FILE`), and identity-provider key material, and verify restoration in isolation (full YAML excludes page credentials and cannot replace file-level snapshots). To roll back, stop the service, restore the complete pre-upgrade `/data` and `/backups` snapshots along with the matching configuration and keys, then start the previous official image `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`; if the original pepper is lost or changed, run `rollbook auth local-login enable` locally first to preserve recovery access, then re-enter page credentials. The `v0.14.0` and earlier upgrade procedures below are historical.
+Upgrading from `v0.15.0` to `v0.16.0` advances the SQLite schema from `018` to `022`. First startup applies four irreversible, forward-only migrations in order, `019_parts.sql`, `020_part_moves.sql`, `021_monitors.sql` (rebuilds `hosts` and runs `PRAGMA foreign_key_check` before commit) and `022_hardware_plans.sql`. **Never open a database migrated to `022` with `v0.15.0` or an earlier image. Never let two versions share a database.**
 
-Before upgrading from `v0.13.0` to released `v0.14.0`, use the verified official image `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`. Do not treat `main`, `latest`, or `sha-*` as a formal release. Stop the service, use the commands below to snapshot all of `/data` including SQLite, `-wal`, and `-shm`, plus separate `/backups`; preserve original configuration, pepper, provider secrets, and verify restoration in isolation. `018_feishu_email.sql` runs forward only. To roll back, first restore the complete pre-upgrade snapshot and original configuration and keys, then start `ghcr.io/cosmogao/rollbook:v0.13.0@sha256:9946132f927915687972e257b27bca8e74505d526427e0aa5cc3003f5be18e5c`. An old image must not open migrated data. Full YAML cannot replace the snapshot or restore page credentials. The `v0.13.0` procedure below is historical.
-
-Before upgrading from `v0.12.0` to the published [v0.13.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.13.0), preserve the complete `/data`, separate `/backups`, original configuration, and key material described in the `v0.13.0` section above, and verify recovery in an isolated environment. The commands below illustrate stopping the service and taking a file-level snapshot. After verifying recovery, set `ROLLBOOK_VERSION=v0.13.0` in `.env`, run `docker compose pull && docker compose up -d`, and check `docker compose ps`, `/healthz`, and web sign-in. To roll back, stop the service, restore the complete pre-upgrade snapshot, original configuration, and keys, then start the official `v0.12.0` image; do not point the old image at upgraded data. The `ROLLBOOK_VERSION=v0.12.0` instruction below is historical.
-
-Before upgrading from `v0.11.0` to the published `v0.12.0`, preserve `.env`, the original `ROLLBOOK_AUTH_PEPPER` or `ROLLBOOK_AUTH_PEPPER_FILE` file, provider environment variables or their `_FILE` files, and the key material needed to decrypt provider settings. Stop the service before copying the full `/data` volume; keep the SQLite database with its `-wal` and `-shm` files. Save `/backups` when used separately. A full YAML backup contains account and Key hashes and needs protected storage, but excludes page-managed provider credentials and cannot replace a file-level snapshot. Compose example (protect the resulting directories):
+Verify the official image and digest before scheduling downtime. **Stop the service and take a cold file-level snapshot before upgrading.** Stop all writers. Save all of `/data` (the SQLite database and any `-wal` and `-shm` files) and the separate `/backups` volume. These commands create a private directory next to the repository, archive each volume and list the files. The service stays stopped.
 
 ```sh
+set -eu
+umask 077
+snapshot=$(mktemp -d ../rollbook-snapshot.XXXXXX)
 docker compose stop rollbook
-mkdir -p snapshot-data snapshot-backups
-docker compose cp rollbook:/data/. ./snapshot-data/
-docker compose cp rollbook:/backups/. ./snapshot-backups/
+docker compose cp rollbook:/data/. - > "$snapshot/data.tar"
+docker compose cp rollbook:/backups/. - > "$snapshot/backups.tar"
+tar -tf "$snapshot/data.tar" > "$snapshot/data.list"
+tar -tf "$snapshot/backups.tar" > "$snapshot/backups.list"
+printf '%s\n' "$snapshot"
 ```
 
-Verify that the snapshot can be restored in an isolated environment and that the original pepper and provider configuration are preserved. Compared with `v0.11.0`, this release adds no database migration and changes no key scheme; do not rerun or invent `017_auth_providers.sql`. Check the official [v0.12.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.12.0) and image, then set `ROLLBOOK_VERSION=v0.12.0` in `.env`, run `docker compose pull && docker compose up -d`, and check `docker compose ps`, `/healthz`, and web sign-in. Do not run two versions against one database. Page credentials require the original pepper-derived key. If the pepper changes or is lost, run `rollbook auth local-login enable` locally to preserve recovery access, then re-enter page credentials; use `rollbook reset-password <existing-login>` if a local password must be restored. A full YAML import clears page-managed providers in the target database and rejects a file with local sign-in disabled.
+1. Check the file lists. Encrypt and retain both archives together with the original Compose configuration, `.env`, environment variables, `ROLLBOOK_AUTH_PEPPER` or the file referenced by `ROLLBOOK_AUTH_PEPPER_FILE`, the secrets volume and identity-provider key material. The supplied Compose file uses `secrets/auth_pepper` and does not automatically pass through provider environment variables. A `full` YAML backup excludes encrypted provider credentials saved in the UI and cannot replace the cold snapshot.
+2. Restore a copy in isolation. Check ownership, permissions and sign-in policy. Rehearse `018 → 022` on the copy with the verified, pinned `v0.16.0` image. Before and after migration, `PRAGMA integrity_check` should return `ok` and `PRAGMA foreign_key_check` should return no rows. Stop the upgrade if restoration or migration checks fail.
+3. After verification, set `ROLLBOOK_VERSION` in `.env` to the verified version and multi-platform image digest (`vX.Y.Z@sha256:<digest>`). Run `docker compose pull rollbook && docker compose up -d`. Check `docker compose ps`, `/healthz`, `/api/version`, web sign-in and existing assets. Avoid `main`, `latest` and `sha-*` in production. Pushing a tag only publishes images and the Release. Deployment is separate.
 
-**Database migrations only run forward.** To roll back, stop the service, restore the complete pre-upgrade `/data` and separately used `/backups` snapshots, original `.env`, pepper, provider environment configuration, and key material, then start the official `v0.11.0` image. Do not point the old image at upgraded data. Full YAML cannot restore page credentials; catalog YAML exports contain assets only. The GitHub Actions tag pipeline publishes the official image and CLI; it does not deploy your instance.
+**To roll back to `v0.15.0`**, stop the service and save the upgraded data separately. Writes since the snapshot will not carry over automatically. Restore the pre-upgrade `/data` and `/backups` snapshots, configuration and keys as a set. Confirm the restored database is at `018` and contains no files from the newer database. Then start the previous verified image `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6` and check health, version and sign-in. See the [changelog](CHANGELOG.md) for earlier upgrades and rollbacks.
 
 ## Backup and restore
 
-Startup and daily backups write timestamped full YAML files (mode `0600`) to `ROLLBOOK_BACKUP_DIR` or the database directory. A weekly backup is also written on first startup and every seven days. Defaults retain seven daily and four weekly backups. `ROLLBOOK_BACKUP_INTERVAL` and `ROLLBOOK_BACKUP_WEEKLY_INTERVAL` accept Go durations; `ROLLBOOK_BACKUP_DAILY_KEEP` and `ROLLBOOK_BACKUP_WEEKLY_KEEP` set positive retention counts. The UI's **Settings → Backup and restore** (`/settings?section=backup`) can download catalog or full YAML, inspect managed backups, submit YAML for merge/catalog/full restore, and review previews. Full YAML includes account and key hashes and is available only to signed-in web users. Approval checks revisions again, saves a pre-restore snapshot, and revokes all sessions after restore.
+**Older `catalog` and `full` YAML files lack hardware tables. Restoring either over the current catalog clears hardware data added since the backup.** Both new formats retain purchases, parts, moves, device retirements, monitors, plans and reservations. Restore checks reservations against audits, specifications and movement history. A `catalog` restore replaces the catalog. A `full` restore also replaces accounts and keys and clears provider settings saved in the UI. It excludes encrypted provider credentials saved there. Full restore rejects files with local sign-in disabled.
 
-A catalog export is for asset migration. CLI examples: `rollbook export > catalog.yaml` downloads a catalog; `rollbook import catalog.yaml` validates and submits it for web approval. A read key can export; propose/write keys can submit, but no key can download a full backup or approve a restore. Unsupported `schema_version` is rejected. A YAML merge adds or updates assets while retaining others and history; catalog restore replaces the catalog; full restore also replaces accounts and keys.
+Startup and daily backups write timestamped full YAML files (mode `0600`) to `ROLLBOOK_BACKUP_DIR` or the database directory. A weekly backup is also written on first startup and every seven days. Defaults retain seven daily and four weekly backups. `ROLLBOOK_BACKUP_INTERVAL` and `ROLLBOOK_BACKUP_WEEKLY_INTERVAL` accept Go durations; `ROLLBOOK_BACKUP_DAILY_KEEP` and `ROLLBOOK_BACKUP_WEEKLY_KEEP` set positive retention counts. The UI's **Settings → Backup and restore** (`/settings?section=backup`) can download catalog or full YAML, inspect managed backups, submit YAML for merge/catalog/full restore, and review previews. Full YAML includes password and key hashes. Protect it as sensitive data. Only signed-in web users can download it. Approval checks revisions again, saves a pre-restore snapshot, and revokes all sessions after restore.
+
+In **Settings → Backup and restore**, select the restore mode matching the file and review the preview before approving. A `read` key suffices for `rollbook export > catalog.yaml`. The CLI command `rollbook import merge.yaml` only submits a merge (`kind: merge`) and requires a `propose` or `write` key and web approval. A merge adds or updates supported assets and excludes dedicated hardware tables. API keys cannot download a full backup, submit a replacement restore or approve imports. An unsupported `schema_version` or failed validation leaves the database unchanged.
 
 CSV merge import supports `host`, `network`, `ip`, and `service`. Download a UI template from **Settings → Backup and restore** (`/settings?section=backup`) or run `rollbook template csv host > hosts.csv`, fill it, then run `rollbook import csv host hosts.csv`; substitute another supported type as needed. Submission creates a preview and approval item. Files are limited to 16 MiB and follow the same pending/expiry limits as YAML. CSV is UTF-8 (optional BOM) with exact, case-sensitive template headers. IDs require type prefixes such as `host:`. For updates supply the current positive `rev`; leave it empty for new objects. An empty cell leaves an existing field unchanged, except required fields cannot be empty. JSON cells must be valid JSON; URL fields must be absolute HTTP(S) URLs; references may name existing objects or objects in the same import. Duplicate IDs and invalid columns or references produce located errors.
 

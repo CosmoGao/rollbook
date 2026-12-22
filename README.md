@@ -2,37 +2,59 @@
 
 Rollbook 是面向家庭与小企业的自建服务和资产清册。请只在可信内网运行。英文说明见 [README.en.md](README.en.md)，版本变化见 [CHANGELOG.md](CHANGELOG.md)，发版检查见 [docs/releasing.md](docs/releasing.md)。
 
-## 硬件配件（未发布）
+## v0.16.0 硬件管理
 
-在「资产 → 硬件配件」按实物建档。旧件只需选类别、状态、件数并写明操作原因，序列号、位置和保修可后补。登记一套 2 × 32 GB 内存时，件数填 2，单件容量填 32，实付填整套总价。保存后可按编号分别送修或退役。按型号、规格（如 `DDR5`）、类别和状态筛选时，每笔匹配采购按币种只计一次，未知金额单列。
+本版支持从单件采购追溯到装机和退役，也可在换机前核算可复用库存和采购缺口。版本状态见[发布说明](docs/release-notes-v0.16.0.md)。从 `v0.15.0` 升级涉及四个不可逆迁移，请先阅读[升级和回退](#升级和回退)。
 
-全局搜索可按编号或型号找配件。Agent 使用 `list_parts`、`save_part`，CLI 使用 `rollbook parts DDR5`、`rollbook save-part @request.json`。参见[接口与保修规则](docs/design.md#硬件配件)和 [Skill 的套装示例](skills/rollbook/SKILL.md#硬件配件)。
+### 硬件配件与套装采购
 
-从实体设备详情打开「装拆配件」，可以把库存件装入空槽，也可以在一笔操作中更换 PSU1，保持 PSU2 不变。点击编号查看单件的当前位置、原采购与流转历史。换板时选新板并逐件核对旧板去向和沿用件槽位，原设备 ID、IP 和服务保持不变。
+在「资产 → 硬件配件」（`/assets?tab=parts`）逐件登记 HDD、SSD、内存、电源、主板、CPU 和其他配件。旧件只需选类别、状态、件数并写明操作原因，序列号、位置和保修可后补。登记一套 2 × 32 GB 内存时，件数填 2，单件容量填 32，实付填整套总价。保存后可按编号分别送修或退役。按型号、规格（如 `DDR5`）、类别和状态筛选时，每笔匹配采购按币种只计一次，未知金额单列。
 
-临时停用保留装机关系。整机退役不可恢复，须先逐件确认移装、入库、送修或退役。需要释放 IP 或停用相关服务时先走停用预览。待审流转或装拆历史引用的设备不能删除。Agent 可用 `rollbook parts --host host:nas` 查装机明细，用 `rollbook parts --id <配件编号>` 查历史，通过 `move_parts` 或 `rollbook move-parts @request.json` 提交[移装提议](skills/rollbook/SKILL.md#装拆与移装)。
+实付按精确十进制金额和币种记录，免费填 `0`，未知留空。明确保修截止日优先。否则从采购日按自然月推算，目标月没有同日时取月末，依据不足时保留未知。全局搜索可按编号或型号查找。参见[保修规则](docs/design.md#硬件配件)与[套装示例](skills/rollbook/SKILL.md#硬件配件)。
 
-## 显示器（未发布）
+### 装拆、换板与整机退役
 
-在「资产 → 设备与主机」新建显示器，或编辑一台「其他设备」并主动改选「显示器」。补录保留原编号、位置、型号、别名、标签、笔记和审计。无需关联电脑，也无需填写 OS、IP 或管理地址。移到另一张桌子时只改位置，换用或闲置时改使用状态。
+从实体设备详情打开「装拆配件」，可以把库存件装入空槽，也可以在一笔操作中更换 PSU1，保持 PSU2 不变。点击编号查看单件的当前位置、原采购与流转历史。每件只能装在一处，同一设备上的非空槽位不能重复。在已装主板的在用设备上点击「更换主板」，选新板并逐件核对旧板去向和沿用件槽位，原设备 ID、IP 和服务保持不变。
+
+临时停用保留装机关系和计划。「整机退役」不可恢复，须先逐件确认移装、入库、送修或退役。需要释放 IP 或停用相关服务时先走停用预览。待审流转或装拆历史引用的设备不能删除。[移装提议示例](skills/rollbook/SKILL.md#装拆与移装)展示了如何一次提交多件去向，发生冲突时整批回滚。
+
+### 显示器
+
+在「资产 → 设备与主机」（`/assets/hosts`）新建显示器，或编辑一台「其他设备」并主动改选「显示器」。补录保留原编号、位置、型号、别名、标签、笔记和审计。无需关联电脑，也无需填写 OS、IP 或管理地址。移到另一张桌子时只改位置，换用或闲置时改使用状态。
 
 若设备有待确认的配件流转，须先在「待处理」核对提议。已有装拆历史的设备不能补录为显示器。选择「未归属站点」后，仍可按具体位置筛选。无 IP 的显示器可以在这些位置补录、编辑和移位。已有 IP 时，请选择网段匹配的站点内位置。
 
 调整位置层级、新增或修改网段时，若显示器的 IP 不再指向本站点唯一的最长前缀匹配网段，系统会列出受影响的显示器和 IP，取消本次变更。请先处理这些绑定，或通过合并导入一并提交正确的引用。合并和备份恢复遇到冲突会整批回滚。
 
-在设备类别中选择「显示器」，再选位置、闲置、4K UHD、USB-C，最低供电填 `65`。结果按单台列出刷新率和功率。功率未知留空，确认不供电填 `0`。可记录采购日期、实付价与币种、保修以及计划更换日期和原因。Agent 用 `list_monitors`，CLI 用 `rollbook monitors --state idle --resolution 4K --interface USB-C --min-usb-c-watts 65`。参见[补录提议示例](skills/rollbook/SKILL.md#显示器)。
+在设备类别中选择「显示器」，再选位置、闲置、4K UHD、USB-C，最低供电填 `65`。结果按单台列出刷新率和功率。功率未知留空，确认不供电填 `0`。可记录采购日期、实付价与币种、保修以及计划更换日期和原因。参见[补录提议示例](skills/rollbook/SKILL.md#显示器)。
 
-## 季度更新清单（未发布）
+### 季度更新清单
 
-打开「资产 → 季度更新清单」，选择基准日。未来 90 天过保包含当天和第 90 天，可另查已过保、在保和保修未知的实物。配件和显示器档案中的更换日期、原因会出现在对应季度。提醒只供复核，建立采购计划后才会计入预算。
+打开「资产 → 季度更新清单」（`/assets?tab=plans`），选择基准日。未来 90 天过保包含基准日和第 90 天，可另查已过保、在保和保修未知的实物。配件和显示器档案中的更换日期、原因会出现在对应季度。提醒只供复核，建立采购计划后才会计入预算。
 
-例如将工作站从 64 GB 升到 128 GB，内存目标填 4，勾选沿用的两条 32 GB 内存，预计单价填 `350` 和 `CNY`。初始缺 2 条，预算 700 元。在「预留备件」里按 `32 GB` 筛选，人工确认规格适配并预留一条，预算降到 350 元。取消预留恢复 700 元。装到目标机后显示「已兑现」，核算依据可追溯到实物和安装。已预留件送修或退役会释放预留。送修返库后需重新确认预留。
+例如将工作站从 64 GB 升到 128 GB，内存目标填 4，勾选沿用的两条 32 GB 内存，预计单价填 `350` 和 `CNY`。初始缺 2 条，预算 700 元。在「预留备件」里按 `32 GB` 筛选，人工确认规格适配并预留一条，预算降到 350 元。若取消预留，预算恢复到 700 元。若将预留件装到目标机，则显示「已兑现」，核算依据可追溯到实物和安装。已预留件送修或退役会释放预留。送修返库后需重新确认预留。
 
-整机退役只需确认一次。批准时会取消该机的所有季度计划并释放预留，包括申请后新增的计划和预留。清册和完整备份恢复前都会核对预留、规格与流转记录，发现不一致会拒绝恢复并保留原库。
+单项或批量审批整机退役时只需确认一次。批准时会取消该机的所有季度计划并释放预留，包括申请后新增的计划和预留。清册和完整备份恢复前都会核对预留、规格与流转记录，发现不一致会拒绝恢复并保留原库。
 
-整机或显示器单独建计划，同一设备每季度每类需求汇总为一项。只淘汰请填目标 0。预算按币种分别合计，新购单价未知留空待估。历史实付仅供参考。Agent 使用 `list_plans`、`change_plan`，参见[查询与提议示例](skills/rollbook/SKILL.md#季度更新清单)。
+整机或显示器单独建计划，同一设备每季度每类需求汇总为一项。只淘汰请填目标 0。采购缺口为目标数减去沿用数与已确认复用数，最低为零。预算按币种分别合计，新购单价未知留空待估。历史实付仅供参考。参见[查询与提议示例](skills/rollbook/SKILL.md#季度更新清单)。
 
-升级到此代码会执行前向迁移 `019_parts.sql`、`020_part_moves.sql`、`021_monitors.sql` 和 `022_hardware_plans.sql`。升级前停服并保留完整数据卷和备份卷快照。清册和完整 YAML 均包含实物、采购、流转历史、退役记录、显示器档案、季度计划和预留。恢复旧备份时，缺省的台账按空表处理，会清空对应的现有数据。
+### 硬件操作接口
+
+下表使用虚构编号。请替换为实际编号，按 [Skill](skills/rollbook/SKILL.md) 准备对应的 `request.json`。变更须写明原因，修改前读取最新 `rev`。季度查询中的 `category` 和 `q` 只筛选可用备件，适配性须人工核对。
+
+| 操作 | REST | MCP | CLI |
+| --- | --- | --- | --- |
+| 配件查询 | `GET /api/parts?q=DDR5` | `list_parts` | `rollbook parts DDR5` |
+| 设备装机明细 | `GET /api/parts?host_id=host:nas` | `list_parts` | `rollbook parts --host host:nas` |
+| 单件历史 | `GET /api/parts?id=part:012345abcdef-01` | `list_parts` | `rollbook parts --id part:012345abcdef-01` |
+| 建档或编辑 | `POST /api/parts` | `save_part` | `rollbook save-part @request.json` |
+| 装拆、换板或退役 | `POST /api/parts/moves` | `move_parts` | `rollbook move-parts @request.json` |
+| 显示器筛选 | `GET /api/monitors?state=idle&resolution=4K&interface=USB-C&min_usb_c_watts=65` | `list_monitors` | `rollbook monitors --state idle --resolution 4K --interface USB-C --min-usb-c-watts 65` |
+| 显示器补录提议 | `POST /api/changes/proposals` | `propose_change` | `rollbook propose host:screen --set kind=monitor --set 'monitor={"state":"unknown"}' --reason 'Check display label'` |
+| 季度清单 | `GET /api/plans?category=memory&q=32GB` | `list_plans` | `rollbook plans --category memory --q 32GB` |
+| 计划或预留变更 | `POST /api/plans` | `change_plan` | `rollbook change-plan @request.json` |
+
+`read` 只读，`propose` 提交提议，`write` 可直接执行获准的写入。**任何 API Key 发起的备件预留和整机永久退役都须在网页「待处理」（`/pending`）批准**。待审预留不占库存。不要将密码、令牌或私钥写入清册、笔记和原因，只记录密钥库引用。
 
 ## v0.15.0 统一设置页与全站 UI 升级
 
@@ -56,7 +78,7 @@ Rollbook 是面向家庭与小企业的自建服务和资产清册。请只在�
 
 搜索快捷键、主题、认证凭据只写不读、防锁死恢复路径、现有 Key 权限和已登录网页用户权限保持不变。真实 LDAP、OIDC、飞书 IdP 尚未联调；没有新增全站 RBAC 或群组映射。本地登录开关和生产身份源配置保持不变，不要为本次升级启用外部身份源。
 
-相对 `v0.12.0` 无新增数据库迁移、无密钥方案变更；HTTP API 公开 origin 与设置校验确有变化。升级前停服并保存完整 `/data` 文件级快照（含 SQLite 数据库、`-wal`、`-shm`）及独立使用的 `/backups` 卷；保留原环境变量、`ROLLBOOK_AUTH_PEPPER` 或其 `_FILE` 文件、身份源环境变量或 `_FILE` 文件及认证配置加密所需密钥材料，在隔离环境验证恢复。完整 YAML 不能代替快照或恢复页面凭据。回退先停服，恢复升级前完整快照、原配置和密钥，再运行 `v0.12.0` 正式镜像；不能只换旧镜像读取升级后的数据。原 pepper 丢失或更换时，先在本机运行 `rollbook auth local-login enable` 保留本地恢复入口，再重新填写页面凭据。详见[升级和回退](#升级和回退)中的停服与快照示例；该节的 `v0.12.0` 升级步骤是上一版历史记录。
+相对 `v0.12.0` 无新增数据库迁移、无密钥方案变更；HTTP API 公开 origin 与设置校验确有变化。升级前停服并保存完整 `/data` 文件级快照（含 SQLite 数据库、`-wal`、`-shm`）及独立使用的 `/backups` 卷；保留原环境变量、`ROLLBOOK_AUTH_PEPPER` 或其 `_FILE` 文件、身份源环境变量或 `_FILE` 文件及认证配置加密所需密钥材料，在隔离环境验证恢复。完整 YAML 不能代替快照或恢复页面凭据。回退先停服，恢复升级前完整快照、原配置和密钥，再运行 `v0.12.0` 正式镜像；不能只换旧镜像读取升级后的数据。原 pepper 丢失或更换时，先在本机运行 `rollbook auth local-login enable` 保留本地恢复入口，再重新填写页面凭据。详见[升级和回退](#升级和回退)中的停服与快照示例。
 
 ## v0.12.0 全站文本控件焦点修复
 
@@ -151,24 +173,24 @@ CLI 使用与服务端相同的 REST API。首次运行 `rollbook login`，依�
 
 ## 安装与版本
 
-正式 tag `vX.Y.Z` 会在同一构建流程发布 GHCR 镜像、Linux/macOS/Windows 的 amd64/arm64 压缩包、`SHA256SUMS`、`install.sh` 和自动生成的 Release notes。Linux/macOS 可以下载 Release 中的 `install.sh` 后运行，默认安装到 `~/.local/bin`；可通过 `ROLLBOOK_VERSION=v0.14.0` 固定已核验版本，`ROLLBOOK_INSTALL_DIR` 调整安装目录。Windows 请从 Release 下载对应压缩包并核对 SHA256。安装程序只替换本机 CLI 二进制，不更改数据库。`rollbook version`、网页登录页与登录后的页脚、`GET /api/version` 与 MCP `initialize.serverInfo` 使用同一构建版本；网页中 tag 显示版本号，main 显示版本号和短提交号。
+正式 tag `vX.Y.Z` 会在同一构建流程发布 GHCR 镜像、Linux/macOS/Windows 的 amd64/arm64 压缩包、`SHA256SUMS`、`install.sh` 和自动生成的 Release notes。Linux/macOS 可以下载 Release 中的 `install.sh` 后运行，默认安装到 `~/.local/bin`；用 `ROLLBOOK_VERSION=v0.15.0 sh install.sh` 可固定安装上一正式版，`ROLLBOOK_INSTALL_DIR` 可调整安装目录。安装脚本只接受版本号。硬件命令需配套的 `v0.16.0` CLI 和服务端，发布前可从本版源码执行 `go build -o rollbook ./cmd/rollbook`，用 `./rollbook` 运行。Windows 请从 Release 下载对应压缩包并核对 SHA256。安装程序只替换本机 CLI 二进制，不更改数据库。`rollbook version`、网页登录页与登录后的页脚、`GET /api/version` 与 MCP `initialize.serverInfo` 使用同一构建版本；网页中 tag 显示版本号，main 显示版本号和短提交号。
 
 YAML 备份当前使用 `schema_version: 1`。导入仅接受程序支持的 schema 版本；新版若提高 schema 版本，会先提供升级路径，不承诺新版 YAML 能由旧程序导入。数据库在启动时执行向前迁移；不承诺降级读取已迁移数据库，升级前须保留完整文件级快照。完整回退流程见下文“升级和回退”。
 
 `--output json|yaml|table` 适用于 REST JSON 响应，默认 JSON；`export` 始终原样输出 YAML，适合重定向到文件。表格会展平首层字段，嵌套字段以紧凑 JSON 显示。输出中的 Key、token、密码等敏感字段会隐藏。可用 `rollbook completion bash|zsh|fish` 生成相应的补全脚本，例如 `rollbook completion bash > ~/.local/share/bash-completion/completions/rollbook`。
 
-常用命令：
+以下命令按需选用。先替换示例 ID 和文件，创建主机前确认位置已存在。
 
 ```sh
 rollbook search Overleaf
 rollbook get service:overleaf
 rollbook --output table site location:home
-rollbook create '{"id":"host:demo","type":"host","name":"演示主机","fields":{}}' '新增资产'
-rollbook update host:demo --set name=新名称 --set fields.kind=物理机 --reason '更正'
-rollbook propose host:demo --set fields.kind=虚拟机 --reason '待人工审批'
-rollbook propose create @new-service.json '建议新增'
-rollbook note host:demo --body '已巡检' --kind 运维笔记 --reason '巡检'
-rollbook verify host:demo --reason '现场核实'
+rollbook create '{"id":"host:demo","type":"host","name":"Demo","fields":{"kind":"physical","location_id":"location:home"}}' 'Register workstation'
+rollbook update host:demo --set name=Demo2 --reason 'Correct label'
+rollbook propose host:demo --set fields.model=Example --reason 'Confirm model'
+rollbook propose create @new-service.json 'Register service'
+rollbook note host:demo --body 'Checked' --kind 运维笔记 --reason 'Inspection'
+rollbook verify host:demo --reason 'Checked on site'
 rollbook changes --pending
 rollbook topology service:overleaf --depth 2
 rollbook topology service:overleaf --view access
@@ -180,29 +202,25 @@ rollbook context get
 rollbook context put @context.json
 ```
 
-`update`、`propose`、`note`、`verify` 省略 `--rev` 时会先读取对象当前 rev；若其他人并发修改导致 409，请重新 `get` 后重试。修改字段用 `--set field=value`，普通字段如 `name` 直接写，业务字段可写 `fields.kind`；含空格的值请按 shell 规则加引号。传入有效 JSON 数字、布尔值或对象时按 JSON 解析，其余按字符串。若要提议删除，使用 `propose <id> --action delete --reason 文本`。上下文新增文件是含 `id` 的对象 JSON；更新时包含 `id`、`rev`、`body_md` 和 `reason`。401、403、409、422 会给出中文原因和下一步建议。
+`update`、`propose`、`note`、`verify` 省略 `--rev` 时会先读取对象当前 rev；若其他人并发修改导致 409，请重新 `get` 后重试。修改字段用 `--set field=value`，普通字段如 `name` 直接写，业务字段可写 `fields.kind`；含空格的值请按 shell 规则加引号。传入有效 JSON 数字、布尔值或对象时按 JSON 解析，其余按字符串。若要提议删除，使用 `rollbook propose <id> --action delete --reason 文本`。上下文新增文件是含 `id` 的对象 JSON；更新时包含 `id`、`rev`、`body_md` 和 `reason`。401、403、409、422 会给出中文原因和下一步建议。
 
 拓扑也可通过 `GET /api/services/{id}/topology` 和 `GET /api/hosts/{id}/topology` 查询。`view=access` 返回入口经反代、服务和宿主到父主机的访问链；默认返回拓扑。响应保留原有 `nodes`（ID 数组）与 `edges`，另有 `details`（名称、类型、状态）供绘图使用。MCP `topology` 工具接受同样的 `id`、`depth` 和 `view` 参数。
+
+REST 和 MCP 创建、修改时接受 `active`、`physical` 等英文枚举别名，响应和存储仍使用中文规范值。REST 错误支持 `Accept-Language: en` 或 `X-Rollbook-Language: en`，错误码和状态码不变。MCP 还支持资源和提示，可通过 `tools/list` 查看工具参数。
 
 ## 从空库到第一次查询
 
 1. 按「本地运行」或 Compose 部署章节创建首用户并启动服务，然后登录网页。空库会提示建立首个站点，或导入使用 `192.0.2.0/24`、`.invalid` 域名的**虚构示例**。也可以到「资产」手工新建站点、网段、主机等。
-2. 在「Agent 接入」创建只读 Key。Token 只显示一次；页面提供复制按钮、CLI 环境变量，以及 Claude Code、Codex、Cursor 的 Streamable HTTP 配置片段。将对应片段放入客户端配置，替换其中的地址为实际可访问的 HTTPS 地址。配置包含 Key，不要提交到版本库。
-3. 将 [`skills/rollbook/SKILL.md`](skills/rollbook/SKILL.md) 复制到客户端的 `skills/rollbook/SKILL.md`（Codex 可放在 `~/.agents/skills/rollbook/SKILL.md`；Claude Code 放在 `~/.claude/skills/rollbook/SKILL.md`；Cursor 放在项目 `.cursor/skills/rollbook/SKILL.md`），重启客户端后让 agent “搜索示例站点并读取详情”。也可用 CLI 验证：
+2. 在「Agent 接入」创建只读 Key。Token 只显示一次；页面提供复制按钮、CLI 环境变量，以及 Claude Code、Codex、Cursor 的 Streamable HTTP 配置片段。将对应片段放入客户端配置，替换其中的地址为实际可访问的 HTTPS 地址。配置默认使用占位符，含 Key 的配置只保存在受保护的本地文件中。
+3. 将 [`skills/rollbook/SKILL.md`](skills/rollbook/SKILL.md) 复制到客户端的 `skills/rollbook/SKILL.md`（Codex 可放在 `~/.agents/skills/rollbook/SKILL.md`；Claude Code 放在 `~/.claude/skills/rollbook/SKILL.md`；Cursor 放在项目 `.cursor/skills/rollbook/SKILL.md`），重启客户端后让 agent “搜索示例站点并读取详情”。HTTP MCP 客户端使用 `https://rollbook.example.invalid/mcp`（替换为实际地址）和 `Authorization: Bearer <key>`。也可执行 `rollbook login` 后用 `rollbook search 示例` 验证。
 
-```sh
-export ROLLBOOK_URL='https://rollbook.example.invalid'
-export ROLLBOOK_KEY='<网页显示的一次性 token>'
-rollbook search 示例
-```
-
-若要让 agent 提议新增或修改，另建 `propose` 级 Key，按 Skill 的查询、读取 rev、提交提议流程操作，最后在网页「待处理」审批。`write` 级 Key 会直接生效，只授予可信 agent。
+若需提议变更，另建 `propose` 级 Key，先读取最新 `rev`，提交提议后在网页「待处理」审批。只向可信 Agent 授予 `write`，直接写入仍受[硬件操作接口](#硬件操作接口)中的审批限制。
 
 ## 上游版本检查
 
 在服务的 `upstream_json` 中配置一个上游，并为服务建立版本记录（首次检查也会自动创建空白版本记录）：
 
-```json
+```jsonl
 {"provider":"github_releases","repository":"owner/repo"}
 {"provider":"docker_hub","image":"namespace/image"}
 {"provider":"endoflife_date","product":"go"}
@@ -212,16 +230,16 @@ rollbook search 示例
 
 版本状态分为“已锁定”“90 天内停止支持”“有新版本”“上游数据可疑，需人工确认”“无法判断”“已是最新”。锁定版本不会出现在“有新版本”列表或提醒中；当前版本高于上游值时须人工确认。手动重查仍是 `POST /api/versions/check`，MCP 为 `check_versions`；自动检查在启动及每小时扫描，成功记录每 24 小时重查。上游错误不覆盖上次成功值，也不改当前版本、固定理由或清册 rev。GHCR 暂不支持。
 
-网页登录后可在版本页填写机器人 Webhook URL、选择飞书或企业微信格式并启用提醒；默认关闭，未启用时不会发送外部请求。发现新版本或 90 天内停止支持时每天最多发送一次摘要；失败记录在数据库中，最多重试 3 次，每次至少间隔 1 小时。Webhook 请求 5 秒超时、拒绝重定向、响应最多读取 4 KiB，失败记录不含 URL 或响应正文。每天生成一条全局共享 context（key 为 `version-alert:YYYY-MM-DD`），agent 可以通过 `get_context` 读取。YAML 全量和清册备份包含共享 context 与版本数据；Webhook 地址及投递记录仅保存在本机数据库，不进入 YAML 备份。恢复 YAML 时保留本机提醒配置与投递记录；文件级数据库快照包含两者。
+网页登录后可在「待处理 → 有新版本」（`/pending?tab=outdated`）填写机器人 Webhook URL、选择飞书或企业微信格式并启用提醒；默认关闭，未启用时不会发送外部请求。发现新版本或 90 天内停止支持时每天最多发送一次摘要；失败记录在数据库中，最多重试 3 次，每次至少间隔 1 小时。Webhook 请求 5 秒超时、拒绝重定向、响应最多读取 4 KiB，失败记录不含 URL 或响应正文。每天生成一条全局共享 context（key 为 `version-alert:YYYY-MM-DD`），agent 可以通过 `get_context` 读取。YAML 全量和清册备份包含共享 context 与版本数据；Webhook 地址及投递记录仅保存在本机数据库，不进入 YAML 备份。恢复 YAML 时保留本机提醒配置与投递记录；文件级数据库快照包含两者。
 
 ## Docker Compose 部署
 
-宿主机需要 Docker Engine 和 Compose 插件。默认镜像是 `ghcr.io/cosmogao/rollbook:${ROLLBOOK_VERSION}`；试运行可用 `latest`，正式部署请在 `.env` 固定已验证的 `vX.Y.Z`（当前最新已核验正式版为 `v0.15.0`）。在仓库目录运行：
+宿主机需要 Docker Engine 和 Compose 插件。下列命令仅用于全新检出的仓库首次试用，默认镜像标签为 `latest`。正式部署在 `.env` 固定已核验的版本和摘要。已有实例请直接看[升级和回退](#升级和回退)，不要覆盖配置或重新生成 pepper。
 
 ```sh
+umask 077
 cp .env.example .env
 mkdir -p secrets
-umask 077
 openssl rand -hex 32 | tr -d '\n' > secrets/auth_pepper
 docker compose up -d
 docker compose ps
@@ -232,7 +250,7 @@ curl -fsS http://127.0.0.1:8080/healthz
 
 推荐用可选的 Docker secret 自动创建首位管理员。先将用户名写入 `.env`（例如 `ROLLBOOK_BOOTSTRAP_USER=owner`），再创建仅部署管理员可读的口令文件，首次启动时带上覆盖文件：
 
-```sh
+```bash
 umask 077
 read -rsp '首次管理员口令（至少8字符，且四类字符至少三类）: ' bootstrap_password; printf '\n'
 printf '%s' "$bootstrap_password" > secrets/bootstrap_password
@@ -254,41 +272,39 @@ docker compose exec rollbook rollbook bootstrap-user owner
 
 若必须在可信内网直接用 HTTP 访问，把 `.env` 中 `ROLLBOOK_BIND_ADDR` 设为内网接口地址，并把 `ROLLBOOK_ALLOW_INSECURE_HTTP` 设为 `true` 后运行 `docker compose up -d`。HTTP 请求会显示风险提示，Cookie 不带 `Secure`；未开启该选项时 HTTP 登录会被拒绝。启动日志会提示此选项允许 HTTP 登录。**HTTP 下口令和 key 会在网络中明文传输，只能在可信内网使用。**
 
-数据库、WAL 与默认备份目录均位于 `/data`，由 Compose 的 `rollbook-data` 卷持久化。`docker compose down && docker compose up -d` 不会删除卷；不要使用 `down -v`。启动后及每 24 小时写一次完整 YAML 日备份，首次启动及每 7 天另写周备份。需要把 YAML 备份放在独立卷时，在 `.env` 设 `ROLLBOOK_BACKUP_DIR=/backups`；Compose 已为 `/backups` 提供持久卷。自行替换成宿主机绑定目录时，数据库目录与独立备份目录都要持久化，且应由容器内固定的 `10001:10001` 用户读写，例如：
-
-```sh
-sudo mkdir -p /srv/rollbook/data /srv/rollbook/backups
-sudo chown -R 10001:10001 /srv/rollbook/data /srv/rollbook/backups
-```
-
-然后在 `compose.yaml` 将相应卷映射改为 `/srv/rollbook/data:/data` 和 `/srv/rollbook/backups:/backups`。密钥文件保持仅部署管理员可读；初始化后的密钥卷在服务中只读挂载。备份卷应定期复制到其他安全位置。
+数据库、WAL 与默认备份目录均位于 `/data`，由 Compose 的 `rollbook-data` 卷持久化。`docker compose down && docker compose up -d` 不会删除卷；不要使用 `down -v`。启动后及每 24 小时写一次完整 YAML 日备份，首次启动及每 7 天另写周备份。需要把 YAML 备份放在独立卷时，在 `.env` 设 `ROLLBOOK_BACKUP_DIR=/backups`；Compose 已为 `/backups` 提供持久卷。自行换用宿主机绑定目录时，两个目录都要持久化并允许容器用户 `10001:10001` 读写。密钥卷在服务中只读挂载。备份卷应定期复制到其他安全位置。
 
 ### 升级和回退
 
-从 `v0.14.0` 升级到已发布的 [v0.15.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.15.0) 前，使用已核验的正式镜像 `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`，不使用 `main`、`latest` 或 `sha-*` 作为正式版；**CI 推 tag 仅发布镜像与 Release，不自动触碰生产宿主机**。经源码复核，本版相对 `v0.14.0` **无新增数据库迁移、无 Go 后端 API/权限/密钥方案变更**，但升级前仍须停服并按下方命令保存完整 `/data`（含 SQLite 主库、`-wal`、`-shm`）及独立 `/backups` 文件级快照，同时保留原 `.env`、`ROLLBOOK_AUTH_PEPPER`（或其 `_FILE` 文件）与身份源密钥材料，并在隔离环境验证快照可恢复（完整 YAML 不含页面凭据，不可替代文件级快照）。回退时先停服，恢复升级前完整 `/data` 与 `/backups` 快照及当时的配置与密钥，再启动上一正式镜像 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`；若原 pepper 丢失或更换，先在本机运行 `rollbook auth local-login enable` 保留恢复入口，再重新填写页面凭据。以下 `v0.14.0` 及更早版本升级段为历史记录。
+从 `v0.15.0` 到 `v0.16.0`，SQLite 数据库版本由 `018` 升至 `022`。首次启动依次执行四个不可逆的前向迁移，分别是 `019_parts.sql`、`020_part_moves.sql`、`021_monitors.sql`（重建 `hosts`，提交前执行 `PRAGMA foreign_key_check`）和 `022_hardware_plans.sql`。**禁止用 `v0.15.0` 或更早镜像打开已迁移至 `022` 的数据库，也不要让新旧版本共用同一库。**
 
-从 `v0.13.0` 升级到已发布的 `v0.14.0` 前，使用已核验的正式镜像 `ghcr.io/cosmogao/rollbook:v0.14.0@sha256:5b116dabebd401bcda38197db329680f7ca05fc2c277fd9f4ecb6998f39a01bc`，不使用 `main`、`latest` 或 `sha-*` 作为正式版。停服后按下方命令保存完整 `/data`（含 SQLite、`-wal`、`-shm`）及独立 `/backups` 文件级快照，保留原配置、pepper 与身份源密钥，并在隔离环境验证恢复。`018_feishu_email.sql` 是前向迁移；回退先恢复升级前快照与当时配置密钥，再用 `ghcr.io/cosmogao/rollbook:v0.13.0@sha256:9946132f927915687972e257b27bca8e74505d526427e0aa5cc3003f5be18e5c`，不可让旧镜像读取新库。完整 YAML 不含页面凭据，也不能代替快照。以下 `v0.13.0` 升级段是上一版历史步骤。
-
-从 `v0.12.0` 升级到已发布的 [v0.13.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.13.0) 前，须按上方 `v0.13.0` 章节保存完整 `/data`、独立 `/backups`、原配置与密钥材料，并在隔离环境验证恢复。下方命令演示停服与文件级快照；确认快照可恢复后，将 `.env` 的 `ROLLBOOK_VERSION` 设为 `v0.13.0`，运行 `docker compose pull && docker compose up -d`，检查 `docker compose ps`、`/healthz` 和网页登录。回退须先停服，恢复升级前完整快照与原配置密钥，再启动 `v0.12.0` 正式镜像，不能让旧镜像读取升级后的数据。下方 `ROLLBOOK_VERSION=v0.12.0` 是上一版历史升级步骤。
-
-从 `v0.11.0` 升级到已发布的 `v0.12.0` 前，先保存 `.env`、原 `ROLLBOOK_AUTH_PEPPER` 或 `ROLLBOOK_AUTH_PEPPER_FILE` 文件、身份源环境变量或其 `_FILE` 文件，以及认证配置加密所需密钥材料。先停服务，再复制完整 `/data` 数据卷；SQLite 数据库及 `-wal`、`-shm` 文件须一起保存，独立使用 `/backups` 时也保存该卷。完整 YAML 含账号及 Key 哈希，应作为敏感数据保护，但它不含页面身份源凭据，不能代替文件级快照。Compose 示例（目录须自行妥善保护）：
+先核验正式发布的镜像和摘要，再安排升级窗口。**升级前停服并做文件级冷快照。** 停止所有写入，完整保存 `/data`（SQLite 主库和现存的 `-wal`、`-shm` 文件）及独立 `/backups`。以下命令在仓库上级目录创建私有目录，分别归档两个卷并生成文件清单。执行后服务保持停止。
 
 ```sh
+set -eu
+umask 077
+snapshot=$(mktemp -d ../rollbook-snapshot.XXXXXX)
 docker compose stop rollbook
-mkdir -p snapshot-data snapshot-backups
-docker compose cp rollbook:/data/. ./snapshot-data/
-docker compose cp rollbook:/backups/. ./snapshot-backups/
+docker compose cp rollbook:/data/. - > "$snapshot/data.tar"
+docker compose cp rollbook:/backups/. - > "$snapshot/backups.tar"
+tar -tf "$snapshot/data.tar" > "$snapshot/data.list"
+tar -tf "$snapshot/backups.tar" > "$snapshot/backups.list"
+printf '%s\n' "$snapshot"
 ```
 
-在隔离环境验证快照可恢复，且原 pepper 和身份源配置已安全保留。相对 `v0.11.0`，本版无新增数据库迁移、无密钥方案变更；不要重复执行或编造 `017_auth_providers.sql`。核对正式 [v0.12.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.12.0) 和镜像后，将 `.env` 的 `ROLLBOOK_VERSION` 改为 `v0.12.0`，执行 `docker compose pull && docker compose up -d`，检查 `docker compose ps`、`/healthz` 和网页登录。不要让新旧版本同时使用同一数据库。页面凭据由原 pepper 派生密钥解密；原 pepper 遗失或更换时，先在本机运行 `rollbook auth local-login enable` 保留恢复入口，再重新填写页面凭据，必要时用 `rollbook reset-password <已有清册登录名>` 恢复本地口令。全量 YAML 导入会清除目标库页面身份源配置，并拒绝本地入口已关闭的文件。
+1. 复核清单。将两卷归档、原 Compose 配置、`.env`、环境变量、`ROLLBOOK_AUTH_PEPPER` 或 `ROLLBOOK_AUTH_PEPPER_FILE` 指向的文件、密钥卷和身份源密钥材料成套加密保存。默认 Compose 使用 `secrets/auth_pepper`，不会自动转发身份源环境变量。`full` YAML 不含页面加密保存的身份源凭据，不能替代冷快照。
+2. 在隔离环境恢复副本，检查属主、权限和登录策略。用已核验的 `v0.16.0` 固定镜像在副本演练 `018 → 022`。迁移前后均应满足 `PRAGMA integrity_check` 返回 `ok`、`PRAGMA foreign_key_check` 无结果。恢复或迁移验证失败时停止升级。
+3. 验证通过后将 `.env` 中的 `ROLLBOOK_VERSION` 设为已核验的版本号和多架构镜像摘要（`vX.Y.Z@sha256:<digest>`），执行 `docker compose pull rollbook && docker compose up -d`。核对 `docker compose ps`、`/healthz`、`/api/version`、网页登录和存量资产。生产环境不用 `main`、`latest` 或 `sha-*`。推 tag 只发布镜像和 Release，不会自动部署。
 
-**数据库只保证向前迁移。**回退时先停服务，恢复升级前完整 `/data` 与独立使用的 `/backups` 快照、原 `.env`、pepper、身份源环境配置及密钥材料，再启动 `v0.11.0` 正式镜像。不能只切换旧镜像读取升级后的数据库。完整 YAML 不能恢复页面凭据；清册 YAML 导出只含资产。GitHub Actions 的 tag 流水线发布正式镜像与 CLI，不会部署你的实例。
+**回退至 `v0.15.0`** 时先停服并另存升级后的数据，快照之后的写入不会自动保留。成套恢复升级前 `/data` 和 `/backups` 冷快照、原配置和密钥，确认恢复的是 `018` 库且未混入新库文件。再启动上一正式固定镜像 `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`，复核健康、版本与登录。更早版本的迁移及回退说明见[更新记录](CHANGELOG.md)。
 
 ## 备份与恢复
 
+**旧版 `catalog` 或 `full` YAML 缺少硬件表，覆盖恢复会清空后来新增的硬件数据。** 新版两种备份都保留采购、配件、装拆历史、整机退役记录、显示器、计划和预留。恢复前会核对预留审计、规格与流转记录。`catalog` 替换清册，`full` 还替换账号和 Key、清除目标库的页面身份源配置。`full` 不含页面加密保存的身份源凭据，文件中关闭了本地登录时会拒绝完整恢复。
+
 服务启动时及每 24 小时在 `ROLLBOOK_BACKUP_DIR` 指定目录原子写入带唯一时间戳的日备份（0600）；未设置时使用数据库目录。首次启动及每 7 天另写周备份。默认保留最近 7 份日备份、4 份周备份，仅轮转 `rollbook-daily-*` 和 `rollbook-weekly-*` 受管文件。`ROLLBOOK_BACKUP_INTERVAL` 与 `ROLLBOOK_BACKUP_WEEKLY_INTERVAL` 使用 Go duration 格式，例如 `1h`、`168h`；`ROLLBOOK_BACKUP_DAILY_KEEP` 与 `ROLLBOOK_BACKUP_WEEKLY_KEEP` 是正整数。周期或保留数无效时使用默认值。网页的「设置 → 备份与恢复」（`/settings?section=backup`）可列出受管文件的时间和大小、下载或选择一份提交恢复，也可上传 YAML。恢复预览列出每类对象的新增、修改、删除及将丢失的变更；审批时若数据已变化会返回冲突，需重新提交。恢复前必须成功保存当前库快照；批准后会清除所有会话，需重新登录。完整备份含密码与 key 的哈希，请按敏感文件管理。
 
-CLI 使用 `ROLLBOOK_KEY`：`rollbook export > catalog.yaml` 下载清册；`rollbook import catalog.yaml` 校验并提交待确认导入，网页用户批准后才会恢复。只读 key 可以导出，提议/直接写 key 可以提交导入，任何 key 都无法下载完整备份或批准恢复。未知 `schema_version` 和校验不通过的文件会被拒绝，旧数据库保持不变。
+在「设置 → 备份与恢复」选择与文件一致的恢复类型，预览后再批准。用 CLI 运行 `rollbook export > catalog.yaml` 可导出清册，`read` 级 Key 即可。`rollbook import merge.yaml` 只提交合并导入（`kind: merge`），需要 `propose` 或 `write` 级 Key 和网页审批。合并只新增或更新支持的资产，不导入硬件专用表。API Key 不能下载完整备份、提交覆盖恢复或审批。未知 `schema_version` 或校验失败时保留原库。
 
 CSV 合并导入支持 `host`、`network`、`ip`、`service` 四类对象。网页「设置 → 备份与恢复」（`/settings?section=backup`）可下载各类模板并提交 CSV；CLI 用 `rollbook template csv host > hosts.csv` 下载模板，用 `rollbook import csv host hosts.csv` 提交，其他类型替换 `host` 即可。CLI 使用所选 profile 的服务地址与 Key。文件提交后进入与 YAML 合并导入相同的预览和审批队列；即使使用提议级 Key，也须由网页用户批准后才能写入。导入文件上限 16 MiB；待处理数量与 7 天过期规则同 YAML。
 
