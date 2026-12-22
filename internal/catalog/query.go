@@ -118,6 +118,7 @@ func (q Query) AssetDetail(ctx context.Context, p auth.Principal, id string) (As
 		{&d.Notes, `SELECT id FROM notes WHERE target_id=? ORDER BY id DESC LIMIT 100`},
 		{&d.Credentials, `SELECT id FROM credentials WHERE target_id=? ORDER BY id LIMIT 100`},
 		{&d.Changes, `SELECT id FROM changes WHERE object_id=?1 OR
+    (action='change_plan' AND diff_json->>'host_id'=?1) OR
     (action='move_parts' AND EXISTS(SELECT 1 FROM json_each(diff_json,'$.host_revs') WHERE key=?1))
     ORDER BY id DESC LIMIT 100`},
 		{&d.ReferencedBy, `SELECT id FROM (
@@ -323,7 +324,7 @@ func (q Query) FilterChanges(ctx context.Context, p auth.Principal, objectID, st
 	if err := auth.Authorize(p, auth.View, ""); err != nil {
 		return nil, err
 	}
-	if objectType != "" && objectType != "part" {
+	if objectType != "" && objectType != "part" && objectType != "plan" {
 		if _, ok := tables[objectType]; !ok {
 			return nil, ErrInvalid
 		}
@@ -338,6 +339,7 @@ func (q Query) FilterChanges(ctx context.Context, p auth.Principal, objectID, st
 	out := []Object{}
 	err := q.collect(ctx, p, `SELECT c.id FROM changes c JOIN objects o ON o.id=c.id WHERE (?='' OR c.object_id=? OR
  (c.action='move_parts' AND (EXISTS(SELECT 1 FROM json_each(c.diff_json,'$.moves') WHERE value->>'id'=?) OR EXISTS(SELECT 1 FROM json_each(c.diff_json,'$.host_revs') WHERE key=?))) OR
+ (c.action='change_plan' AND (c.diff_json->>'host_id'=?1 OR c.diff_json->>'part_id'=?1 OR EXISTS(SELECT 1 FROM json_each(c.diff_json,'$.keep') WHERE key=?1))) OR
  (c.action='save_part' AND (c.base_rev=0 OR json_type(c.diff_json,'$.purchase')='object')
  AND c.object_id IN (SELECT id FROM parts WHERE purchase_id=(SELECT purchase_id FROM parts WHERE id=?))))
  AND (?='' OR c.state=?) AND (?='' OR c.actor_key_id=? OR c.actor_key_name=?) AND (?='' OR c.object_type=?) AND (?='' OR julianday(o.created_at)>=julianday(?)) AND (?='' OR julianday(o.created_at)<=julianday(?)) ORDER BY o.created_at DESC,c.id DESC LIMIT 200`, []any{objectID, objectID, objectID, objectID, objectID, state, state, key, key, key, objectType, objectType, since, since, until, until}, &out)
@@ -346,6 +348,12 @@ func (q Query) FilterChanges(ctx context.Context, p auth.Principal, objectID, st
 	}
 	for i := range out {
 		if out[i].Fields["state"] != "待确认" {
+			continue
+		}
+		if out[i].Fields["action"] == "change_plan" {
+			if err = q.describePlan(ctx, out[i].Fields); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		if out[i].Fields["action"] == "move_parts" {

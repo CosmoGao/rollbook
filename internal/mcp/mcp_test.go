@@ -154,6 +154,21 @@ func TestToolsAndREST(t *testing.T) {
 			t.Fatal(status, res)
 		}
 	})
+	t.Run("plans", func(t *testing.T) {
+		input := map[string]any{"reason": "扩容", "change": map[string]any{"rev": 0, "action": "save", "host_id": "host:overleaf", "host_rev": 1, "plan": map[string]any{"category": "memory", "planned_on": "2027-01-01", "target_qty": 4}}}
+		if _, failed := call("change_plan", keys[auth.Read], input); !failed {
+			t.Fatal("只读写入")
+		}
+		if v, failed := call("change_plan", keys[auth.Propose], input); failed || v.(map[string]any)["state"] != "待确认" {
+			t.Fatal(v)
+		}
+		if code, v := request("POST", "/api/plans", keys[auth.Write], input); code != 200 {
+			t.Fatal(code, v)
+		}
+		if v, failed := call("list_plans", keys[auth.Read], map[string]any{"as_of": "2027-01-01"}); failed || len(v.(map[string]any)["plans"].([]any)) != 1 {
+			t.Fatal(v)
+		}
+	})
 	t.Run("parts", func(t *testing.T) {
 		input := map[string]any{"rev": 0, "reason": "盘点", "change": map[string]any{"quantity": 1, "part": map[string]any{"category": "psu", "state": "idle", "model": "P550"}}}
 		if status, _ := request("POST", "/api/parts", keys[auth.Read], input); status != 403 {
@@ -285,7 +300,7 @@ func TestToolsAndREST(t *testing.T) {
 			}
 		}
 	}
-	if len(listed) != 21 {
+	if len(listed) != 23 {
 		t.Fatalf("tools=%d", len(listed))
 	}
 	reads := []struct{ name, path, id string }{

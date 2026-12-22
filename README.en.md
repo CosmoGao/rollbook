@@ -22,7 +22,15 @@ When you change the location hierarchy or add or edit a network, each monitor IP
 
 Select **Monitor**, a location, **Idle**, **4K UHD** and **USB-C**. Enter `65` as minimum USB-C power. Each result shows its own refresh rate and power. Leave unknown power blank and use `0` for confirmed zero output. Use MCP `list_monitors` or `rollbook monitors --state idle --resolution 4K --interface USB-C --min-usb-c-watts 65`. See the [proposal example](skills/rollbook/SKILL.md#显示器).
 
-Migrations `019_parts.sql`, `020_part_moves.sql` and `021_monitors.sql` are forward-only. Stop the service and snapshot the data and backup volumes before upgrading. Catalog and full YAML backups preserve purchases, units, movement history, device retirements and monitor records. Restoring a legacy backup clears data in tables absent from that backup.
+## Quarterly hardware plans (unreleased)
+
+Open **Assets → Quarterly plans** and choose a reference date. The 90-day warranty window includes today and day 90. Filter separately for expired, covered or unknown warranties. Replacement reminders come from part and monitor records. Only explicit plans affect the budget.
+
+For a 64 GB to 128 GB upgrade, set a target of four modules, select the two installed 32 GB units to retain and enter CNY 350 per new module. The initial estimate is CNY 700. Filter spares by `32 GB`, check compatibility and reserve one to bring the estimate down to CNY 350. Releasing it restores CNY 700. Installing it on the target device fulfills the reservation. Repair or retirement releases it. Check the calculation details for unit IDs and history.
+
+Group demand by device, category and quarter. A monitor has its own plan. Use a target of zero for retirement without replacement. Leave unknown prices blank. Totals are separate per currency and exclude historical payments. Use MCP `list_plans` and `change_plan` or `rollbook plans --category memory --q 32GB` and `rollbook change-plan @request.json`. API key reservations require web approval. See the [examples](skills/rollbook/SKILL.md#季度更新清单).
+
+Migrations `019_parts.sql`, `020_part_moves.sql`, `021_monitors.sql` and `022_hardware_plans.sql` are forward-only. Stop the service and snapshot the data and backup volumes before upgrading. Catalog and full YAML backups preserve purchases, units, movement history, device retirements, monitor records, quarterly plans and reservations. Restoring a legacy backup clears data in tables absent from that backup.
 
 ## v0.15.0 unified settings and UI refresh
 

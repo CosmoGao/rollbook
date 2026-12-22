@@ -316,6 +316,12 @@ function Pending({
                         </>
                       )}
                     </p>
+                    {fields.action === 'change_plan' && fields.candidate && (
+                      <p>
+                        {[fields.candidate.part?.model, ...Object.values(fields.candidate.part?.specs || {})].join(' · ')}
+                        {' · '}{en ? 'Check the unit and compatibility before approving.' : '批准前请人工核对实物与兼容性。'}
+                      </p>
+                    )}
                     {fields.action === 'move_parts' && fields.object_type === 'host' && (
                       <p className="error">{en ? 'Permanent retirement. IPs and services stay unchanged.' : '批准后设备永久退役，IP 和服务保持不变。'}</p>
                     )}

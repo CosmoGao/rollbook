@@ -120,6 +120,7 @@ const TYPE_LABELS: Record<string, [string, string]> = {
 };
 
 const ACTION_LABELS: Record<string, [string, string]> = {
+  change_plan: ['季度计划', 'Quarterly plan'],
   move_parts: ['配件流转', 'Move parts'],
   save_part: ['登记或更新配件', 'Save part'],
   create: ['新建', 'Create'],

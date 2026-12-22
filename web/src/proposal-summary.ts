@@ -180,6 +180,8 @@ const display = (value: unknown, en: boolean): string => {
 export function proposalTitle(item: Proposal, en = false) {
   const fields = item.fields || {};
   const diff = parse(fields.diff_json);
+  if (fields.action === 'change_plan')
+    return [partLabel(diff.action, en), diff.host_id, fields.object_id].join(' · ');
   if (fields.action === 'move_parts') {
     return diff.retire_host
       ? (en ? 'Retire device ' : '整机退役 ') + diff.retire_host
@@ -210,6 +212,24 @@ export function proposalDiffItems(item: Proposal, en = false): ProposalDiffItem[
   const fields = item.fields || {};
   const diff = parse(fields.diff_json);
   const base = fields.base_object || {};
+  if (fields.action === 'change_plan') {
+    const before = {
+      ...base,
+      keep: base.reservations?.filter((r: {state: string}) => r.state === 'kept').map((r: {part_id: string}) => r.part_id).join(', '),
+    };
+    const after: Record<string, unknown> = diff.plan
+      ? { host_id: diff.host_id, ...diff.plan, keep: Object.keys(diff.keep || {}).join(', ') }
+      : { host_id: diff.host_id, category: base.category, planned_on: base.planned_on, part_id: diff.part_id };
+    return Object.entries(after).map(([key, value]) => ({
+      key,
+      label: partLabel(key, en),
+      kind: fields.base_rev && diff.plan ? 'update' : 'create',
+      oldValue: partValue(key, before[key], en),
+      newValue: partValue(key, value, en),
+      mono: false,
+      conflict: !!fields.conflicts?.length,
+    }));
+  }
   if (fields.action === 'move_parts') {
     const point = (p: Record<string, any>) =>
       [partLabel(p.state, en), p.host_id, p.slot, p.storage].filter(Boolean).join(' · ') || '—';

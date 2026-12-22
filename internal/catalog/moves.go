@@ -102,7 +102,10 @@ func recordMove(ctx context.Context, tx *sql.Tx, before Part, dest Destination, 
 	if err != nil && strings.Contains(err.Error(), "part_moves_slot") {
 		return &ConflictError{Fields: []FieldError{{Field: "slot", Reason: "槽位已被占用，请核对设备和槽位", References: []string{dest.HostID, dest.Slot}}}}
 	}
-	return storageError(err, Object{})
+	if err != nil {
+		return storageError(err, Object{})
+	}
+	return moveReservations(ctx, tx, before, dest, id, now, reason)
 }
 
 func (b MoveBatch) target() (string, string, int64) {
@@ -266,6 +269,9 @@ func applyMoves(ctx context.Context, tx *sql.Tx, b MoveBatch, actor, reason stri
 	}
 	for id, h := range hosts {
 		if id == b.RetireHost {
+			if err := retirePlans(ctx, tx, id, reason, now); err != nil {
+				return err
+			}
 			h.Status = "停用"
 			if _, err := tx.ExecContext(ctx, "INSERT INTO host_retirements(id,retired_at,reason) VALUES(?,?,?)", id, now, reason); err != nil {
 				return err
@@ -284,6 +290,15 @@ func validateHardwareHost(ctx context.Context, tx *sql.Tx, o Object) error {
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM host_retirements WHERE id=?),
  EXISTS(SELECT 1 FROM part_moves WHERE host_id=?)`, o.ID, o.ID).Scan(&retired, &used); err != nil {
 		return err
+	}
+	if !physical(str(o.Fields["kind"])) {
+		var planned bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM hardware_plans WHERE host_id=? AND cancelled=0 AND category<>'monitor')", o.ID).Scan(&planned); err != nil {
+			return err
+		}
+		if planned {
+			return invalidField("kind", "变更设备类别前请先取消季度计划", "")
+		}
 	}
 	if retired && o.Status != "停用" {
 		return invalidField("status", "已退役设备不可恢复", "停用")

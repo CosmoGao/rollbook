@@ -28,6 +28,9 @@ type Data = {
 };
 type Purchase = { date?: string; amount?: string; currency?: string };
 export type Part = {
+  reserved_for?: string;
+  reserved_host?: string;
+  reserved_on?: string;
   host_id?: string;
   host_name?: string;
   host_rev?: number;
@@ -56,7 +59,7 @@ function State({ value, en }: { value: string; en: boolean }) {
   );
 }
 
-function summary(data: Data, en: boolean) {
+export function summary(data: Data, en: boolean) {
   return Object.entries(data.specs || {})
     .map(([key, v]) => {
       if (key === 'capacity_gb') return v + ' GB';
@@ -80,9 +83,14 @@ export function PartsHeading({ api, en, onOpen }: Props & OpenHost) {
           {en ? 'Track individual units. Kits share one purchase.' : '每件配件独立编号，套装共用一笔采购。'}
         </p>
       </div>
-      <Button type="button" onClick={() => setCreate(true)}>
-        {en ? 'New part' : '新建配件'}
-      </Button>
+      <div className="parts-line">
+        <Button asChild variant="outline">
+          <a href="/assets?tab=plans">{en ? 'Quarterly plans' : '季度更新清单'}</a>
+        </Button>
+        <Button type="button" onClick={() => setCreate(true)}>
+          {en ? 'New part' : '新建配件'}
+        </Button>
+      </div>
       {create && <PartDialog onOpen={onOpen} api={api} en={en} id="" close={() => setCreate(false)} />}
     </div>
   );
@@ -195,7 +203,7 @@ export function Parts({ api, en, onOpen }: Props & OpenHost) {
                     <div className="mono muted">{item.id}</div>
                   </td>
                   <td className="asset-status-cell">
-                    <State value={item.part.state} en={en} />
+                    <State value={item.reserved_for ? 'active' : item.part.state} en={en} />
                   </td>
                   <td className="asset-kind-cell" data-label={headers[2]}>
                     <span>
@@ -440,6 +448,14 @@ function PartDetails({
           <State en={en} value={d.state} />
           <CopyButton en={en} value={item.id} label={en ? 'Copy ID' : '复制编号'} />
         </div>
+        {item.reserved_for && (
+          <p>
+            <a href={'/assets?tab=plans&as_of=' + item.reserved_on}>
+              {en ? 'Reserved for' : '已预留给'} {item.reserved_host} · {item.reserved_on}
+            </a>
+            {en ? ' Repair or retirement releases this unit.' : ' 送修或退役将释放预留。'}
+          </p>
+        )}
         {item.host_id && (
           <div className="parts-line">
             {en ? 'Installed on' : '所在设备'}

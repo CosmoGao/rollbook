@@ -50,7 +50,7 @@ func (a Args) CreateRev() (int64, error) {
 	return rev, nil
 }
 
-var Tools = []string{"search", "list_monitors", "list_parts", "save_part", "move_parts", "get_asset", "get_service", "list_by_host", "list_by_network", "get_site", "topology", "list_outdated", "get_changes", "get_context", "put_context", "record_note", "propose_change", "create", "update", "mark_verified", "check_versions"}
+var Tools = []string{"search", "list_monitors", "list_plans", "change_plan", "list_parts", "save_part", "move_parts", "get_asset", "get_service", "list_by_host", "list_by_network", "get_site", "topology", "list_outdated", "get_changes", "get_context", "put_context", "record_note", "propose_change", "create", "update", "mark_verified", "check_versions"}
 
 func (e Engine) Call(ctx context.Context, p auth.Principal, op string, a Args, via string) (any, error) {
 	canonicalArgs(op, a)
@@ -77,7 +77,15 @@ func (e Engine) Call(ctx context.Context, p auth.Principal, op string, a Args, v
 		return map[string]any{"items": items}, err
 	case "list_parts":
 		return q.PartsAt(ctx, p, id, a.String("category"), a.String("state"), a.String("q"), a.String("host_id"))
-	case "move_parts":
+	case "list_plans":
+		for k, v := range a {
+			var val *string
+			if (k != "as_of" && k != "category" && k != "q") || json.Unmarshal(v, &val) != nil || val == nil {
+				return nil, catalog.ErrInvalid
+			}
+		}
+		return q.Quarterly(ctx, p, a.String("as_of"), a.String("category"), a.String("q"))
+	case "move_parts", "change_plan":
 		for k := range a {
 			if k != "change" && k != "reason" && k != "propose" {
 				return nil, catalog.ErrInvalid
@@ -86,6 +94,9 @@ func (e Engine) Call(ctx context.Context, p auth.Principal, op string, a Args, v
 		var propose bool
 		if raw, ok := a["propose"]; ok && (string(raw) == "null" || json.Unmarshal(raw, &propose) != nil) {
 			return nil, catalog.ErrInvalid
+		}
+		if op == "change_plan" {
+			return e.Catalog.ChangePlan(ctx, p, a["change"], a.String("reason"), via, propose)
 		}
 		return e.Catalog.MoveParts(ctx, p, a["change"], a.String("reason"), via, propose)
 	case "save_part":

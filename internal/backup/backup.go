@@ -30,7 +30,7 @@ var ErrInvalid = errors.New("invalid backup")
 var ErrConflict = errors.New("merge conflict")
 
 // 表名固定，避免导入文件控制 SQL；顺序只用于稳定输出。
-var catalogTables = []string{"objects", "locations", "uplinks", "hosts", "networks", "ips", "services", "ports", "endpoints", "dependencies", "versions", "credentials", "notes", "contexts", "changes", "version_checks", "host_offline_operations", "purchases", "parts", "part_moves", "host_retirements", "monitors"}
+var catalogTables = []string{"objects", "locations", "uplinks", "hosts", "networks", "ips", "services", "ports", "endpoints", "dependencies", "versions", "credentials", "notes", "contexts", "changes", "version_checks", "host_offline_operations", "purchases", "parts", "part_moves", "host_retirements", "monitors", "hardware_plans", "part_reservations"}
 var fullTables = append(append([]string{}, catalogTables...), "users", "api_keys", "identity_bindings", "auth_settings")
 
 type File struct {
@@ -154,6 +154,12 @@ func Parse(data []byte) (File, Preview, error) {
 	// 旧备份两表均缺。只缺一张会导致套装不完整，拒绝恢复。
 	if f.Tables == nil {
 		return f, p, ErrInvalid
+	}
+	_, hasPlans := f.Tables["hardware_plans"]
+	_, hasReservations := f.Tables["part_reservations"]
+	if !hasPlans && !hasReservations {
+		f.Tables["hardware_plans"] = []map[string]any{}
+		f.Tables["part_reservations"] = []map[string]any{}
 	}
 	if _, ok := f.Tables["monitors"]; !ok {
 		f.Tables["monitors"] = []map[string]any{}
@@ -428,6 +434,9 @@ func WriteAtomic(path string, data []byte) error {
 
 // 合并、恢复预检及正式恢复都在整批数据写入后、提交前校验最终关系。
 func validateRelations(ctx context.Context, d *sql.Tx) error {
+	if err := catalog.ValidatePlans(ctx, d); err != nil {
+		return err
+	}
 	// 释放后的地址占位符必须对应已保存的操作快照，且原地址仍在网段内。
 	released, err := catalog.ReleasedIPAddresses(ctx, d)
 	if errors.Is(err, catalog.ErrInvalid) {

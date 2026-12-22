@@ -955,6 +955,7 @@ function Detail(props: Props) {
           </Section>
           <Section title={en ? 'Purchase, warranty and replacement' : '采购、保修与更换'}>
             <MonitorRows en={en} monitor={monitor} expires={object.warranty_expires} plan />
+            <a href={'/assets?tab=plans&as_of=' + (monitor.replace_on || '')}>{en ? 'Quarterly plans' : '季度更新清单'}</a>
           </Section>
         </div>
       )}
