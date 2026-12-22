@@ -116,7 +116,7 @@ func (e Engine) admin(w http.ResponseWriter, r *http.Request, p auth.Principal) 
 			_, err := e.Catalog.Review(r.Context(), p, id, input.Action == "approve")
 			if err != nil {
 				status, detail := Error(err)
-				results = append(results, map[string]any{"id": id, "ok": false, "status": status, "error": detail})
+				results = append(results, map[string]any{"id": id, "ok": false, "status": status, "error": localizeError(detail, requestLanguage(r))})
 			} else {
 				results = append(results, map[string]any{"id": id, "ok": true})
 			}

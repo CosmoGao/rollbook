@@ -160,7 +160,7 @@ func ValidateMonitors(ctx context.Context, tx *sql.Tx, released map[string]strin
 	if bad {
 		return invalidField("fields.monitor", "显示器类别与档案不一致", "请在设备详情补录显示器")
 	}
-	if err := validateMonitorIPs(ctx, tx, released); err != nil {
+	if err := validateMonitorIPs(ctx, tx, released, ""); err != nil {
 		return err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT data_json, EXISTS(

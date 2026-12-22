@@ -135,6 +135,10 @@ var reasonMessages = map[string]string{
 	"密码须包含大写、小写、数字、符号中的至少三类": "Password must use at least three of uppercase, lowercase, digits and symbols",
 	"密码不能包含用户名":              "Password must not contain the username", "密码过于常见": "Password is too common",
 	"凭据动作无效": "Invalid credential action", "配置字段无效": "Invalid configuration field", "覆盖凭据时须填写新凭据": "A replacement credential is required", "App ID 必填": "App ID is required", "启用前须覆盖凭据": "Replace the credential before enabling", "回调地址无效": "Invalid callback URL", "回调地址与公开入口不符；检查可信代理 Host、Proto 和 Port": "Callback URL differs from the public origin; check trusted proxy Host, Proto, and Port headers",
+
+	"此变更会使显示器 IP 与所在站点的网段不匹配，请先处理相关绑定": "This change would break monitor IP assignments at their sites. Resolve the listed bindings first",
+	"显示器 IP 未引用所在站点的唯一最长前缀网段":          "The monitor IP must reference the unique longest-prefix network at its site",
+	"显示器 IP 在目标站点没有唯一的最长前缀网段":          "The monitor IP has no unique longest-prefix network at the destination site",
 }
 
 func passwordReason(reason auth.PasswordFailure) string {

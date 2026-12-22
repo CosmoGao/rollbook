@@ -210,7 +210,8 @@ function Detail(props: Props) {
         let more: any = null;
         let objects: Asset[] = [];
         if (asset.type === 'service') more = await api('/api/services/' + encodeURIComponent(id));
-        else if (asset.type === 'location') more = await api('/api/sites/' + encodeURIComponent(id));
+        else if (asset.type === 'location' && asset.fields?.kind === '站点')
+          more = await api('/api/sites/' + encodeURIComponent(id));
         else if (['host', 'network'].includes(asset.type))
           more = await api(
             '/api/' + (asset.type === 'host' ? 'hosts' : 'networks') + '/' + encodeURIComponent(id) + '/inventory'
@@ -243,7 +244,10 @@ function Detail(props: Props) {
           chain.unshift(parent);
           next = parent.fields?.parent_host_id;
         }
-        const locationID = (asset.type === 'service' ? more?.host : asset)?.fields?.location_id;
+        const locationID =
+          asset.type === 'location'
+            ? asset.fields?.parent_id
+            : (asset.type === 'service' ? more?.host : asset)?.fields?.location_id;
         if (locationID) {
           const locs: Asset[] = [];
           next = locationID;
@@ -1001,7 +1005,10 @@ function Detail(props: Props) {
           ))}
         </>
       )}
-      {object.type === 'location' && (
+      {object.type === 'location' && object.fields?.kind !== '站点' && (
+        <Section title={t('资产信息')}>{rows(object.fields || {}, object.type)}</Section>
+      )}
+      {object.type === 'location' && object.fields?.kind === '站点' && (
         <>
           {pick(extra?.uplinks || []).map((item) => (
             <Section key={item.id} title={t('网络接入 · ') + item.name}>

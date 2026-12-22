@@ -410,3 +410,99 @@ objects:
     assert.equal(edit.status(), 200, await edit.text());
     assert.equal((await read('host:panel')).fields.model, 'U27-B');
   }));
+
+test('修改位置和批准网段变更会列出冲突的显示器和 IP，原样备份通过恢复预检', () =>
+  withService(process.env.ROLLBOOK_MONITOR_SHOTS, async ({ page, base, headers, button, shot }) => {
+    const create = assetCreator(page, base, headers);
+    const api = base + '/api/';
+    await create('location:site', '示例站点', { kind: '站点' });
+    await create('location:desk', '工作桌', { kind: '桌面', parent_id: 'location:site' });
+    await create('network:wide', '主网', { location_id: 'location:site', cidr: '192.0.2.0/24' });
+    await create('host:screen', '书房显示器', {
+      kind: '显示器',
+      location_id: 'location:desk',
+      monitor: { state: 'in_use' },
+    });
+    const key = await page.request.post(api + 'keys', {
+      headers,
+      data: { name: '盘点助手', level: 'propose' },
+    });
+    assert.equal(key.status(), 201);
+    const proposal = await fetch(api + 'changes/proposals', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + (await key.json()).token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'create',
+        base_rev: 0,
+        reason: '细分书房网段',
+        object: {
+          id: 'network:small',
+          type: 'network',
+          name: '书房子网',
+          fields: { location_id: 'location:site', cidr: '192.0.2.0/25' },
+        },
+      }),
+    });
+    assert.equal(proposal.status, 200, await proposal.text());
+    await create('ip:screen', '192.0.2.5', { host_id: 'host:screen', address: '192.0.2.5' });
+
+    const checkConflict = async (name) => {
+      const alert = page.getByRole('alert').filter({ hasText: '书房显示器' });
+      await alert.scrollIntoViewIfNeeded();
+      assert.match(await alert.innerText(), /host:screen.*192\.0\.2\.5.*ip:screen/);
+      assert.ok(await alert.evaluate((el) => el.scrollWidth <= el.clientWidth));
+      await shot(name);
+    };
+    await page.goto(base + '/assets');
+    for (const [width, height, theme] of [
+      [1440, 900, 'light'],
+      [1440, 900, 'dark'],
+      [390, 844, 'light'],
+      [390, 844, 'dark'],
+      [320, 720, 'light'],
+      [320, 720, 'dark'],
+    ]) {
+      const view = theme + '-' + width + 'x' + height;
+      await page.setViewportSize({ width, height });
+      await page.evaluate((value) => localStorage.setItem('rollbook.theme', value), theme);
+      await page.goto(base + '/assets');
+      await page.locator('.asset-location-open').filter({ hasText: '工作桌' }).press('Enter');
+      await button('编辑').press('Enter');
+      await page.locator('#asset-field-parent_id').selectOption('');
+      await page.locator('#asset-field-reason').fill('调整书桌归属');
+      const saving = page.waitForResponse((r) => r.request().method() === 'PATCH');
+      await button('保存修改').press('Enter');
+      assert.equal((await saving).status(), 422);
+      await checkConflict('location-conflict-' + view);
+      assert.match(await page.locator('#asset-form-error').innerText(), /上级位置/);
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'asset-form-error');
+      assert.equal(await page.locator('#asset-field-reason').inputValue(), '调整书桌归属');
+
+      await page.goto(base + '/pending');
+      const approval = page.waitForResponse((r) => r.url().endsWith('/approve'));
+      await button('批准').press('Enter');
+      assert.equal((await approval).status(), 422);
+      await checkConflict('network-conflict-' + view);
+      assert.match(await page.getByRole('alert').innerText(), /CIDR/);
+      await page.locator('section .check-row input[type=checkbox]').press('Space');
+      const batch = page.waitForResponse(api + 'changes/batch');
+      await button('批量批准').press('Enter');
+      const { results } = await (await batch).json();
+      assert.equal(results[0].status, 422);
+      await page.getByRole('alert').filter({ hasText: '失败' }).waitFor();
+      await checkConflict('batch-conflict-' + view);
+    }
+
+    const desk = await (await page.request.get(api + 'assets/location:desk')).json();
+    assert.deepEqual([desk.rev, desk.fields.parent_id], [1, 'location:site']);
+    assert.equal((await page.request.get(api + 'assets/network:small')).status(), 404);
+    for (const kind of ['catalog', 'full']) {
+      const raw = await page.request.get(api + 'backup/export?kind=' + kind, { headers: { Origin: base } });
+      assert.equal(raw.status(), 200);
+      const submit = await page.request.post(api + 'backup/import', {
+        headers: { ...headers, Origin: base, 'Content-Type': 'application/yaml' },
+        data: await raw.body(),
+      });
+      assert.equal(submit.status(), 201);
+    }
+  }));

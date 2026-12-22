@@ -186,6 +186,11 @@ func (s Store) createTx(ctx context.Context, tx *sql.Tx, o Object, actor string,
 	if err != nil {
 		return o, storageError(err, o)
 	}
+	if o.Type == "network" {
+		if err = validateMonitorIPs(ctx, tx, nil, "fields.cidr"); err != nil {
+			return o, err
+		}
+	}
 	if err = saveMonitor(ctx, tx, &o); err != nil {
 		return o, err
 	}

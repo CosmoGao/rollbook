@@ -429,33 +429,10 @@ func WriteAtomic(path string, data []byte) error {
 // 合并、恢复预检及正式恢复都在整批数据写入后、提交前校验最终关系。
 func validateRelations(ctx context.Context, d *sql.Tx) error {
 	// 释放后的地址占位符必须对应已保存的操作快照，且原地址仍在网段内。
-	released := map[string]string{}
-	snapshots, err := d.QueryContext(ctx, "SELECT snapshot_json FROM host_offline_operations ORDER BY created_at,id")
-	if err != nil {
-		return err
+	released, err := catalog.ReleasedIPAddresses(ctx, d)
+	if errors.Is(err, catalog.ErrInvalid) {
+		return ErrInvalid
 	}
-	for snapshots.Next() {
-		var raw string
-		if err = snapshots.Scan(&raw); err != nil {
-			snapshots.Close()
-			return err
-		}
-		var items []struct {
-			ID            string `json:"id"`
-			BeforeAddress string `json:"before_address"`
-		}
-		if json.Unmarshal([]byte(raw), &items) != nil {
-			snapshots.Close()
-			return ErrInvalid
-		}
-		for _, item := range items {
-			if item.BeforeAddress != "" {
-				released[item.ID] = item.BeforeAddress
-			}
-		}
-	}
-	err = snapshots.Err()
-	snapshots.Close()
 	if err != nil {
 		return err
 	}

@@ -220,6 +220,7 @@ func (s Service) applyUpdate(ctx context.Context, tx *sql.Tx, id string, rev int
 			return o, auth.ErrForbidden
 		}
 	}
+	networkField := monitorNetworkChange(o, patch)
 	oldKind := str(o.Fields["kind"])
 	oldService := str(o.Fields["service_id"])
 	oldAddress := str(o.Fields["address"])
@@ -316,6 +317,11 @@ func (s Service) applyUpdate(ctx context.Context, tx *sql.Tx, id string, rev int
 	}
 	if o.Type == "ip" {
 		if _, e = tx.ExecContext(ctx, "UPDATE ips SET network_id=? WHERE id=?", o.Fields["network_id"], id); e != nil {
+			return o, e
+		}
+	}
+	if networkField != "" {
+		if e = validateMonitorIPs(ctx, tx, nil, networkField); e != nil {
 			return o, e
 		}
 	}

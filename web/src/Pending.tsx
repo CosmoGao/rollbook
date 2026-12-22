@@ -16,6 +16,14 @@ type Asset = { id: string; type: string; name: string; fields?: Record<string, a
 type API = <T>(path: string, options?: RequestInit) => Promise<T>;
 let root: Root | undefined;
 
+type BatchError = string | { message: string; fields?: { reason: string; references?: string[] }[] };
+
+function batchFailure(error?: BatchError) {
+  if (!error || typeof error === 'string') return error || '';
+  if (!error.fields?.length) return error.message;
+  return error.fields.map(({ reason, references }) => [reason, ...(references || [])].join(' · ')).join('\n');
+}
+
 export function unmountPending() {
   if (root) {
     root.unmount();
@@ -97,7 +105,7 @@ function Pending({
             .map((item: any) =>
               item.ok
                 ? `${item.id}: ${en ? 'Success' : '成功'}`
-                : `${item.id}: ${en ? 'Failed' : '失败'} ${item.error?.message || item.error || ''}`
+                : `${item.id}: ${en ? 'Failed' : '失败'} ${batchFailure(item.error)}`
             )
             .join('\n')
         );
