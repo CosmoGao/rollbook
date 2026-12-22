@@ -50,13 +50,31 @@ func (a Args) CreateRev() (int64, error) {
 	return rev, nil
 }
 
-var Tools = []string{"search", "list_parts", "save_part", "move_parts", "get_asset", "get_service", "list_by_host", "list_by_network", "get_site", "topology", "list_outdated", "get_changes", "get_context", "put_context", "record_note", "propose_change", "create", "update", "mark_verified", "check_versions"}
+var Tools = []string{"search", "list_monitors", "list_parts", "save_part", "move_parts", "get_asset", "get_service", "list_by_host", "list_by_network", "get_site", "topology", "list_outdated", "get_changes", "get_context", "put_context", "record_note", "propose_change", "create", "update", "mark_verified", "check_versions"}
 
 func (e Engine) Call(ctx context.Context, p auth.Principal, op string, a Args, via string) (any, error) {
 	canonicalArgs(op, a)
 	q := catalog.Query{Service: e.Catalog}
 	id := a.String("id")
 	switch op {
+	case "list_monitors":
+		var filter catalog.MonitorFilter
+		raw, err := json.Marshal(a)
+		if err != nil || json.Unmarshal(raw, &filter) != nil {
+			return nil, catalog.ErrInvalid
+		}
+		for k, v := range a {
+			switch k {
+			case "min_usb_c_watts", "location_id", "state", "interface", "resolution":
+				if len(v) == 0 || string(v) == "null" {
+					return nil, catalog.ErrInvalid
+				}
+			default:
+				return nil, catalog.ErrInvalid
+			}
+		}
+		items, err := q.Monitors(ctx, p, filter)
+		return map[string]any{"items": items}, err
 	case "list_parts":
 		return q.PartsAt(ctx, p, id, a.String("category"), a.String("state"), a.String("q"), a.String("host_id"))
 	case "move_parts":
@@ -273,8 +291,9 @@ func Error(err error) (int, APIError) {
 
 func StringArg(v string) json.RawMessage { b, _ := json.Marshal(v); return b }
 func IntArg(v string) json.RawMessage {
-	if _, err := strconv.ParseInt(v, 10, 64); err != nil {
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
 		return nil
 	}
-	return json.RawMessage(v)
+	return json.RawMessage(strconv.FormatInt(n, 10))
 }

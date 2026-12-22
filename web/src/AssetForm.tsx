@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as Dialog from '@radix-ui/react-dialog';
+import { confirmPartDiscard } from './part-dialog';
+import { MonitorForm } from './Monitor';
+import { monitorPayload } from './monitor-fields';
 import { Button } from './components/ui/button';
 
 export const formFields: Record<string, string[]> = {
@@ -89,6 +92,7 @@ const choices: Record<string, any> = {
       '智能家居中枢与网关',
       '家电',
       '传感器与控制器',
+      '显示器',
       '其他设备',
     ],
     endpoint: ['内网直连', '反向代理', 'Cloudflare Tunnel', '导航页卡片'],
@@ -316,6 +320,8 @@ function AssetForm({ type, original, api, translate: t, enumLabel, types, open, 
   const [related, setRelated] = useState<Record<string, Asset[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const dirty = React.useRef(false);
+  const confirming = React.useRef(false);
   const [busy, setBusy] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -394,7 +400,21 @@ function AssetForm({ type, original, api, translate: t, enumLabel, types, open, 
     setValues((previous) => ({ ...previous, [field]: value }));
   };
 
-  const fieldsList = formFields[type] || [];
+  const isMonitor = type === 'host' && values.kind === '显示器';
+  const en = document.documentElement.lang.startsWith('en');
+  const dismiss = async () => {
+    if (busy || confirming.current) return;
+    if (dirty.current && isMonitor) {
+      confirming.current = true;
+      const discard = await confirmPartDiscard(en);
+      confirming.current = false;
+      if (!discard) return;
+    }
+    close();
+  };
+  const fieldsList = (formFields[type] || []).filter(
+    (field) => !isMonitor || ['kind', 'location_id', 'model'].includes(field)
+  );
   const requiredSet = new Set(requiredFields[type] || []);
   const advancedSet = ADVANCED_FIELDS_BY_TYPE[type] || new Set<string>();
 
@@ -422,7 +442,7 @@ function AssetForm({ type, original, api, translate: t, enumLabel, types, open, 
     }
   };
 
-  const submit = async (event: React.FormEvent) => {
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setBusy(true);
     setError('');
@@ -461,6 +481,7 @@ function AssetForm({ type, original, api, translate: t, enumLabel, types, open, 
         if (field === 'pinned') value = Number(Boolean(value));
         fields[field] = value === '' ? null : value;
       }
+      if (isMonitor) fields.monitor = monitorPayload(new FormData(event.currentTarget));
       const common: Record<string, string> = {};
       for (const field of ['status', 'source', 'confidence']) {
         if (values[field]) common[field] = values[field];
@@ -495,7 +516,18 @@ function AssetForm({ type, original, api, translate: t, enumLabel, types, open, 
         open(object.id, type);
       }
     } catch (e) {
-      setError(String(e instanceof Error ? e.message : e));
+      const field = (e as { fields?: { field: string; reason: string }[] })?.fields?.[0];
+      const key = field?.field.split('.').pop();
+      if (isMonitor && field && key && document.querySelector('.monitor-form #asset-field-' + CSS.escape(key))) {
+        setFieldErrors({ [key]: field.reason });
+        requestAnimationFrame(() => {
+          focusField(key);
+          document.getElementById('asset-field-' + key)?.scrollIntoView({ block: 'center' });
+        });
+      } else {
+        setError(String(e instanceof Error ? e.message : e));
+        requestAnimationFrame(() => document.getElementById('asset-form-error')?.focus());
+      }
       setBusy(false);
     }
   };
@@ -551,6 +583,10 @@ function AssetForm({ type, original, api, translate: t, enumLabel, types, open, 
           {field !== 'via_json' && <option value="">{t('请选择')}</option>}
           {pool
             .filter((asset) => asset.id !== original?.id)
+            .filter((asset) => {
+              const hosting = field === 'parent_host_id' || (field === 'host_id' && type === 'service');
+              return !hosting || asset.fields?.kind !== '显示器';
+            })
             .map((asset) => (
               <option value={asset.id} key={asset.id}>
                 {asset.type === 'host'
@@ -573,10 +609,15 @@ function AssetForm({ type, original, api, translate: t, enumLabel, types, open, 
           {...accessibility}
           required={required}
           value={selected}
+          disabled={field === 'kind' && type === 'host' && original?.fields?.kind === '显示器'}
           onChange={(event) => set(field, event.target.value)}
         >
           {(!required || (field === 'kind' && type === 'host')) && <option value="">{t('请选择')}</option>}
-          {options.map((value: string) => (
+          {options.filter((value: string) => {
+            if (field !== 'kind' || type !== 'host' || !original) return true;
+            if (original.fields?.kind === '显示器') return value === '显示器';
+            return value !== '显示器' || original.fields?.kind === '其他设备';
+          }).map((value: string) => (
             <option value={value} key={value}>
               {enumLabel(field, value)}
             </option>
@@ -649,7 +690,7 @@ function AssetForm({ type, original, api, translate: t, enumLabel, types, open, 
     <Dialog.Root
       open
       onOpenChange={(isOpen) => {
-        if (!isOpen) close();
+        if (!isOpen) void dismiss();
       }}
     >
       <Dialog.Portal>
@@ -664,7 +705,7 @@ function AssetForm({ type, original, api, translate: t, enumLabel, types, open, 
           {loading ? (
             <div className="notice">{t('正在加载…')}</div>
           ) : (
-            <form className="asset-form" onSubmit={submit} aria-busy={busy}>
+            <form className="asset-form" onChange={() => { dirty.current = true; }} onSubmit={submit} aria-busy={busy}>
               <div className="asset-form-fields">
                 <fieldset className="form-section" data-section="basic">
                   <legend>{t('基本信息')}</legend>
@@ -739,6 +780,15 @@ function AssetForm({ type, original, api, translate: t, enumLabel, types, open, 
                   </fieldset>
                 )}
 
+                {isMonitor && (
+                  <MonitorForm
+                    en={en}
+                    original={original?.fields?.monitor}
+                    errors={fieldErrors}
+                    clear={clearFieldError}
+                  />
+                )}
+
                 <details
                   className="form-advanced"
                   data-section="advanced"
@@ -792,14 +842,14 @@ function AssetForm({ type, original, api, translate: t, enumLabel, types, open, 
                 </div>
 
                 {error && (
-                  <div className="error" role="alert">
+                  <div className="error" role="alert" id="asset-form-error" tabIndex={-1}>
                     {error}
                   </div>
                 )}
               </div>
 
               <div className="modal-actions">
-                <Button type="button" variant="ghost" className="ghost" onClick={close}>
+                <Button type="button" variant="ghost" className="ghost" onClick={dismiss}>
                   {t('取消')}
                 </Button>
                 <Button type="submit" loading={busy}>

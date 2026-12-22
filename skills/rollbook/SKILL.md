@@ -1,6 +1,6 @@
 ---
 name: rollbook
-description: 查询和维护 Rollbook 清册中的硬件配件、站点、主机、IP、服务、入口、依赖与运维笔记。当用户问资产位置、服务依赖、版本、凭据引用或要求登记/修改资产时使用。
+description: 查询和维护 Rollbook 清册中的显示器、硬件配件、站点、主机、IP、服务、入口、依赖与运维笔记。当用户问资产位置、服务依赖、版本、凭据引用或要求登记/修改资产时使用。
 ---
 
 # Rollbook 清册
@@ -14,6 +14,38 @@ description: 查询和维护 Rollbook 清册中的硬件配件、站点、主机
    要看服务或主机的分层拓扑，调用 `topology` 并传 `id`；`view: "access"` 返回入口经反代、服务、宿主到父主机的访问链。`nodes` 保留 ID 数组，`details` 提供名称、类型、状态。
 2. 结果为空就明确说明清册未记录；不要凭空补造资产。注明数据的来源、核实时间与不确定性。
 3. `get_changes` 可查历史和待确认提议；`list_outdated` 的“待人工确认”不是已知升级版本。
+
+## 显示器
+
+按单台设备筛选。MCP 用 `list_monitors`，REST 用 `GET /api/monitors?state=idle&resolution=4K&interface=USB-C&min_usb_c_watts=65`，还可传 `location_id` 精确匹配位置。CLI 示例：
+
+```sh
+rollbook monitors --location-id location:desk --state idle --resolution 4K --interface USB-C --min-usb-c-watts 65
+```
+
+返回 `items` 中的 `fields.monitor` 保存单屏参数，`warranty_expires` 是只读推算结果。4K 指 3840 × 2160，功率下限包含等值。无功率记录时不命中任何下限。不要按同型号或接口名称推测功率。闲置查询排除停用和计划中的设备。
+
+无 IP 的设备可在未归属站点的现有位置补录、编辑和移位，保留有效的 `location_id` 即可。每条显示器 IP 的 `network_id` 都须指向目标站点内唯一的最长前缀匹配网段。变更位置层级、新增或修改网段时，保存、提议试跑和批准都会重查绑定。若收到 `422`，根据 `fields[].references` 核对受影响的显示器和 IP，重新读取位置和网段，修正提议。如需同时调整网段和引用，可在同一份 `merge` 中列明变更，等待网页批准。
+
+新建走 `create`，对象类型为 `host`，提供名称、编号、位置、类别、`monitor`、`base_rev=0` 和原因。显示器不填 `parent_host_id`，不作为装机目标或服务宿主。补录先用 `get_asset` 确认原类别为「其他设备」、核对具体实物并得到最新 `rev`，再调用 `propose_change` 或 `POST /api/changes/proposals`。若有待确认的配件流转，向用户说明返回的提议 ID，等网页处理后重新核对设备和版本。以下示例仅补录参数，原位置、型号和标签保持不变。
+
+```json
+{
+  "action": "update", "id": "host:screen", "rev": 3, "reason": "核对铭牌和供电规格",
+  "patch": {"fields": {
+    "kind": "monitor",
+    "monitor": {
+      "state": "idle", "brand": "Demo", "size_inches": 27.5,
+      "resolution": "3840x2160", "refresh_hz": 144,
+      "interfaces": ["HDMI", "USB-C"], "usb_c_watts": 65,
+      "purchase": {"date": "2024-02-29", "amount": "1099.50", "currency": "CNY"},
+      "warranty_months": 36, "replace_on": "2027-03-01", "replace_reason": "更新面板"
+    }
+  }}
+}
+```
+
+CLI 可用 `rollbook propose host:screen --rev 3 --set kind=monitor --set 'monitor={"state":"unknown"}' --reason "核对显示器类别"` 给旧设备补录类别。等待网页批准后再报告生效。修改已有档案时，`monitor` 整体替换，先读取并保留未改字段。单独移位只提交 `fields.location_id`。使用状态为 `unknown`、`in_use`、`idle`、`repair` 或 `retired`。未知规格省略，供电为正需列出 USB-C。实付用十进制字符串，已知免费填 `"0"` 与币种。保修可用 `warranty_until` 指定截止日，优先级高于按月推算。
 
 ## 硬件配件
 
@@ -58,7 +90,7 @@ description: 查询和维护 Rollbook 清册中的硬件配件、站点、主机
 ### 装拆与移装
 
 1. 用 `list_parts(host_id)` 或 `rollbook parts --host host:old` 查装机明细。单件历史用 `list_parts(id)` 或 `rollbook parts --id part:012345abcdef-01`，返回的 `history` 按新到旧排列。已装件顶层的 `host_id`、`host_name`、`host_rev` 和可选 `slot` 表示当前位置。
-2. 用 `get_asset` 核实原设备和目标设备的最新版本。只可装入在用实体设备。不要给虚拟机、LXC 或容器装配件，不创建宿主依赖。已装件用 `save_part` 编辑资料时须保留 `installed` 和原类别。
+2. 用 `get_asset` 核实原设备和目标设备的最新版本。只可装入在用实体设备。不要给显示器、虚拟机、LXC 或容器装配件，不创建宿主依赖。已装件用 `save_part` 编辑资料时须保留 `installed` 和原类别。
 3. `move_parts`、`POST /api/parts/moves` 和 `rollbook move-parts @request.json` 使用相同请求。以下虚构示例把硬盘移到新 NAS，并将另一件拆下入库。实际提交前从清册读取编号和修订号。
 
 ```json

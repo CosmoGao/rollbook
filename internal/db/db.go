@@ -90,11 +90,12 @@ func Migrate(ctx context.Context, database *sql.DB) error {
 		}
 		// hosts 的 CHECK 扩容需要重建表。借用专用连接在事务外关闭外键，
 		// 提交前仍执行 foreign_key_check；连接归还前恢复外键约束。
+		rebuild := version == 15 || version == 16 || version == 21
 		conn, err := database.Conn(ctx)
 		if err != nil {
 			return err
 		}
-		if version == 15 || version == 16 {
+		if rebuild {
 			if _, err = conn.ExecContext(ctx, "PRAGMA foreign_keys=OFF"); err != nil {
 				conn.Close()
 				return err
@@ -102,11 +103,14 @@ func Migrate(ctx context.Context, database *sql.DB) error {
 		}
 		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
+			if rebuild {
+				conn.ExecContext(context.Background(), "PRAGMA foreign_keys=ON")
+			}
 			conn.Close()
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, string(source)); err == nil {
-			if version == 15 || version == 16 {
+			if rebuild {
 				var rows *sql.Rows
 				rows, err = tx.QueryContext(ctx, "PRAGMA foreign_key_check")
 				if err == nil {
@@ -122,21 +126,21 @@ func Migrate(ctx context.Context, database *sql.DB) error {
 		}
 		if err != nil {
 			tx.Rollback()
-			if version == 15 || version == 16 {
+			if rebuild {
 				conn.ExecContext(context.Background(), "PRAGMA foreign_keys=ON")
 			}
 			conn.Close()
 			return fmt.Errorf("migration %s: %w", name, err)
 		}
 		if err := tx.Commit(); err != nil {
-			if version == 15 || version == 16 {
+			if rebuild {
 				conn.ExecContext(context.Background(), "PRAGMA foreign_keys=ON")
 			}
 			conn.Close()
 			return fmt.Errorf("migration %s: %w", name, err)
 		}
-		if version == 15 || version == 16 {
-			if _, err = conn.ExecContext(ctx, "PRAGMA foreign_keys=ON"); err != nil {
+		if rebuild {
+			if _, err = conn.ExecContext(context.Background(), "PRAGMA foreign_keys=ON"); err != nil {
 				conn.Close()
 				return err
 			}

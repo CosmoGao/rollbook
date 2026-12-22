@@ -17,7 +17,7 @@ var enumAliases = map[string]map[string]string{
 	"source":        {"manual": "人工", "auto_discovery": "自动发现"},
 	"confidence":    {"low": "低", "medium": "中", "high": "高"},
 	"kind:location": {"site": "站点", "room": "房间", "rack": "机柜", "desk": "桌面"},
-	"kind:host":     {"physical": "物理机", "nas": "NAS", "virtual": "虚拟机", "vm": "虚拟机", "lxc": "LXC", "container": "容器", "network_device": "网络设备", "smart_tv": "智能电视", "game_console": "游戏机", "media_player": "机顶盒与播放器", "audio_device": "音箱与音频设备", "camera_doorbell": "摄像头与门铃", "printer_scanner": "打印与扫描设备", "smart_home_hub": "智能家居中枢与网关", "appliance": "家电", "sensor_controller": "传感器与控制器", "other_device": "其他设备"},
+	"kind:host":     {"physical": "物理机", "nas": "NAS", "virtual": "虚拟机", "vm": "虚拟机", "lxc": "LXC", "container": "容器", "network_device": "网络设备", "smart_tv": "智能电视", "game_console": "游戏机", "media_player": "机顶盒与播放器", "audio_device": "音箱与音频设备", "camera_doorbell": "摄像头与门铃", "printer_scanner": "打印与扫描设备", "smart_home_hub": "智能家居中枢与网关", "appliance": "家电", "sensor_controller": "传感器与控制器", "other_device": "其他设备", "monitor": "显示器"},
 	"kind:endpoint": {"direct": "内网直连", "reverse_proxy": "反向代理", "cloudflare_tunnel": "Cloudflare Tunnel", "navigation_card": "导航页卡片"},
 	"kind:note":     {"operations": "运维笔记", "incident": "故障", "decision": "决策", "todo": "待办"},
 	"assign":        {"static": "静态", "dhcp_reservation": "DHCP保留", "dynamic": "动态"},
@@ -94,6 +94,18 @@ var errorMessages = map[string][2]string{
 }
 var reasonMessages = map[string]string{
 	"槽位已被占用，请核对设备和槽位":         "Slot occupied. Check the device and slot",
+	"请检查显示器字段和使用状态":           "Check monitor fields and usage state",
+	"尺寸必须大于零":                 "Size must be positive",
+	"刷新率必须大于零":                "Refresh rate must be positive",
+	"请按宽x高填写像素":               "Enter resolution as width x height in pixels",
+	"请选择有效且不重复的接口":            "Choose valid, distinct interfaces",
+	"供电功率须为非负整数，正值需选择 USB-C":  "Enter whole watts, zero or higher. Select USB-C for positive power",
+	"显示器不能建立宿主关系":             "A monitor cannot have or be a host",
+	"有 IP 的设备必须选择站点内的位置":      "Choose a location within a site for a device with an IP address",
+	"仅显示器可填写屏幕参数":             "Only monitors can have display specifications",
+	"仅可将其他设备补录为显示器":           "Only Other devices can be converted to monitors",
+	"请先处理该设备待确认的配件流转提议":       "Resolve the pending part move for this device first",
+	"显示器类别与档案不一致":             "Monitor kind and details do not match",
 	"换板或退役前须逐件确认去向和槽位":        "Review all parts and slots before replacing a board or retiring a device",
 	"请提供所有原设备和目标设备的当前版本":      "Provide current revisions for all source and target devices",
 	"请使用实体设备":                 "Choose a physical device",
@@ -123,6 +135,10 @@ var reasonMessages = map[string]string{
 	"密码须包含大写、小写、数字、符号中的至少三类": "Password must use at least three of uppercase, lowercase, digits and symbols",
 	"密码不能包含用户名":              "Password must not contain the username", "密码过于常见": "Password is too common",
 	"凭据动作无效": "Invalid credential action", "配置字段无效": "Invalid configuration field", "覆盖凭据时须填写新凭据": "A replacement credential is required", "App ID 必填": "App ID is required", "启用前须覆盖凭据": "Replace the credential before enabling", "回调地址无效": "Invalid callback URL", "回调地址与公开入口不符；检查可信代理 Host、Proto 和 Port": "Callback URL differs from the public origin; check trusted proxy Host, Proto, and Port headers",
+
+	"此变更会使显示器 IP 与所在站点的网段不匹配，请先处理相关绑定": "This change would break monitor IP assignments at their sites. Resolve the listed bindings first",
+	"显示器 IP 未引用所在站点的唯一最长前缀网段":          "The monitor IP must reference the unique longest-prefix network at its site",
+	"显示器 IP 在目标站点没有唯一的最长前缀网段":          "The monitor IP has no unique longest-prefix network at the destination site",
 }
 
 func passwordReason(reason auth.PasswordFailure) string {

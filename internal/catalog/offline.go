@@ -35,6 +35,35 @@ type offlineItem struct {
 	AfterRev      int64  `json:"after_rev"`
 }
 
+// ReleasedIPAddresses 按停用顺序取各 IP 最后释放的原地址，供资产写入与备份校验共用。
+func ReleasedIPAddresses(ctx context.Context, tx *sql.Tx) (map[string]string, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT snapshot_json FROM host_offline_operations ORDER BY created_at,id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	released := make(map[string]string)
+	for rows.Next() {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		var items []struct {
+			ID            string `json:"id"`
+			BeforeAddress string `json:"before_address"`
+		}
+		if json.Unmarshal(raw, &items) != nil {
+			return nil, ErrInvalid
+		}
+		for _, item := range items {
+			if item.BeforeAddress != "" {
+				released[item.ID] = item.BeforeAddress
+			}
+		}
+	}
+	return released, rows.Err()
+}
+
 func (s Service) OfflinePreview(ctx context.Context, p auth.Principal, hostID string) (OfflinePreview, error) {
 	if err := auth.Authorize(p, auth.View, ""); err != nil {
 		return OfflinePreview{}, err

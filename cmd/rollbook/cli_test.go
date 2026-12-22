@@ -91,3 +91,24 @@ func TestPartMovesCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestMonitorCommands(t *testing.T) {
+	r := cliRunner{}
+	method, path, _, _, err := r.command("monitors", []string{"--location-id", "location:desk", "--state", "idle", "--resolution", "4K", "--interface", "USB-C", "--min-usb-c-watts", "65"}, "", "")
+	if err != nil || method != "GET" || path != "/api/monitors?interface=USB-C&location_id=location%3Adesk&min_usb_c_watts=65&resolution=4K&state=idle" {
+		t.Fatal(method, path, err)
+	}
+	_, path, body, _, err := r.command("propose", []string{"host:screen", "--rev", "2", "--reason", "核对", "--set", "kind=monitor", "--set", `monitor={"state":"idle","usb_c_watts":0}`}, "", "")
+	var result struct {
+		Patch struct {
+			Fields struct {
+				Monitor struct {
+					Watts *int `json:"usb_c_watts"`
+				}
+			}
+		}
+	}
+	if err != nil || path != "/api/changes/proposals" || json.Unmarshal(body, &result) != nil || result.Patch.Fields.Monitor.Watts == nil || *result.Patch.Fields.Monitor.Watts != 0 {
+		t.Fatal(path, string(body), err)
+	}
+}

@@ -16,6 +16,7 @@ func programVersion() string {
 }
 
 var descriptions = map[string]string{
+	"list_monitors":   "按具体位置、使用状态、分辨率（3840x2160 或 4K）、接口、最低 USB-C 供电瓦数筛选独立显示器，未知功率不匹配。补录用 propose_change，提交 kind=monitor 和完整 fields.monitor。",
 	"list_parts":      "按编号、型号、规格或采购编号 q 查硬件配件，返回单件 rev、保修和按采购去重的金额。用 id 查单件及装拆历史，host_id 查设备装机明细。",
 	"move_parts":      "按件提交去向，change.moves 填 id、rev、state，安装用 host_id 和可选 slot，其他去向用 storage。host_revs 给出所有原和目标设备版本。换板和退役必须逐件确认。整机退役或提议需网页审批。",
 	"save_part":       "硬件建档用 rev=0、change.quantity 和 change.part，修改用 id、最新 rev 和完整 change.part。可省略 change.purchase 保持采购不变。提议级或 propose=true 需网页审批。",
@@ -48,12 +49,15 @@ var enums = map[string][]string{
 	"status": {"在用", "停用", "计划中"}, "source": {"人工", "agent", "自动发现"}, "confidence": {"低", "中", "高"}, "protocol": {"tcp", "udp"}, "assign": {"静态", "DHCP保留", "动态"}, "net_role": {"光猫", "主路由", "旁路由", "交换机", "AP"}, "public_ipv4": {"无或CGNAT", "动态公网", "固定公网", "待核实"},
 }
 var kindEnums = map[string][]string{
-	"location": {"站点", "房间", "机柜", "桌面"}, "host": {"物理机", "NAS", "虚拟机", "LXC", "容器", "网络设备", "智能电视", "游戏机", "机顶盒与播放器", "音箱与音频设备", "摄像头与门铃", "打印与扫描设备", "智能家居中枢与网关", "家电", "传感器与控制器", "其他设备"}, "endpoint": {"内网直连", "反向代理", "Cloudflare Tunnel", "导航页卡片"}, "note": {"运维笔记", "故障", "决策", "待办"},
+	"location": {"站点", "房间", "机柜", "桌面"}, "host": {"物理机", "NAS", "虚拟机", "LXC", "容器", "网络设备", "智能电视", "游戏机", "机顶盒与播放器", "音箱与音频设备", "摄像头与门铃", "打印与扫描设备", "智能家居中枢与网关", "家电", "传感器与控制器", "其他设备", "显示器"}, "endpoint": {"内网直连", "反向代理", "Cloudflare Tunnel", "导航页卡片"}, "note": {"运维笔记", "故障", "决策", "待办"},
 }
 var numberFields = map[string]bool{"port": true, "vlan_id": true, "bandwidth": true, "pinned": true, "generated": true}
 var arrayFields = map[string]bool{"via_json": true, "related_ids_json": true, "inbound_ports_json": true}
 
 func fieldSchema(name, typ string) map[string]any {
+	if name == "monitor" {
+		return monitorSchema()
+	}
 	p := map[string]any{"type": "string", "description": "清册业务字段；不存储秘密"}
 	if strings.HasSuffix(name, "_json") {
 		p = map[string]any{"type": "object", "description": "JSON 结构，按该对象类型提供内容"}
@@ -72,7 +76,7 @@ func fieldSchema(name, typ string) map[string]any {
 		if values := kindEnums[typ]; len(values) > 0 {
 			p["enum"] = withAliases(name, typ, values)
 		} else if typ == "" {
-			p["description"] = "按对象类型填写中文值或英文别名：location site/room/rack/desk；host physical/nas/virtual/vm/lxc/container/network_device；endpoint direct/reverse_proxy/cloudflare_tunnel/navigation_card；note operations/incident/decision/todo"
+			p["description"] = "按对象类型填写中文值或英文别名：location site/room/rack/desk；host physical/nas/virtual/vm/lxc/container/network_device/other_device/monitor；endpoint direct/reverse_proxy/cloudflare_tunnel/navigation_card；note operations/incident/decision/todo"
 		}
 	}
 	if values := enums[name]; len(values) > 0 {
@@ -118,7 +122,11 @@ func patchSchema() map[string]any {
 	for typ := range fieldsByType {
 		for _, name := range catalog.EditableFields(typ) {
 			if name != "generated" {
-				fields[name] = fieldSchema(name, typ)
+				if name == "kind" {
+					fields[name] = fieldSchema(name, "")
+				} else {
+					fields[name] = fieldSchema(name, typ)
+				}
 			}
 		}
 	}
@@ -185,4 +193,21 @@ func moveSchema() map[string]any {
 		"host_revs":   map[string]any{"type": "object", "additionalProperties": rev},
 		"retire_host": text,
 	}}
+}
+
+func monitorSchema() map[string]any {
+	text := map[string]string{"type": "string"}
+	positive := map[string]any{"type": "number", "exclusiveMinimum": 0}
+	return map[string]any{"type": "object", "additionalProperties": false, "required": []string{"state"},
+		"description": "仅 host 类别显示器使用。型号和位置仍填 model 和 location_id。修改时完整替换 monitor，未知规格省略。日期用 YYYY-MM-DD，金额用十进制文本。",
+		"properties": map[string]any{
+			"state": map[string]any{"type": "string", "enum": catalog.MonitorStates},
+			"brand": text, "size_inches": positive, "refresh_hz": positive,
+			"resolution":      map[string]any{"type": "string", "examples": []string{"3840x2160"}},
+			"interfaces":      map[string]any{"type": "array", "uniqueItems": true, "items": map[string]any{"type": "string", "enum": catalog.MonitorInterfaces}},
+			"usb_c_watts":     map[string]any{"type": "integer", "minimum": 0},
+			"purchase":        map[string]any{"type": "object", "properties": map[string]any{"date": text, "amount": text, "currency": text}, "additionalProperties": false},
+			"warranty_months": map[string]any{"type": "integer", "minimum": 0, "maximum": 1200},
+			"warranty_until":  text, "replace_on": text, "replace_reason": text,
+		}}
 }

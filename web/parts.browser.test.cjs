@@ -1,61 +1,11 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn, execFileSync } = require('node:child_process');
-const { randomBytes } = require('node:crypto');
-const { once } = require('node:events');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const net = require('node:net');
-const { chromium } = require('playwright');
+const { execFileSync } = require('node:child_process');
+const withService = require('./real-service.cjs');
 
-test('硬件配件真实服务：键盘建档、套装分件、提议审批与浅深主题', { timeout: 120000 }, async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rollbook-parts-'));
-  const binary = path.join(dir, 'rollbook');
-  const shots = process.env.ROLLBOOK_PART_SHOTS;
-  const password = randomBytes(20).toString('hex') + '!Z';
-  let app, browser, page;
-  try {
-    execFileSync(process.env.GO_BINARY || 'go', ['build', '-o', binary, './cmd/rollbook']);
-    const probe = net.createServer().listen(0, '127.0.0.1');
-    await once(probe, 'listening');
-    const host = '127.0.0.1:' + probe.address().port;
-    await new Promise((resolve) => probe.close(resolve));
-    const base = 'http://' + host;
-    app = spawn(binary, ['serve'], {
-      env: {
-        ...process.env,
-        ROLLBOOK_LISTEN_ADDR: host,
-        ROLLBOOK_DB_PATH: path.join(dir, 'test.db'),
-        ROLLBOOK_BACKUP_DIR: dir,
-        ROLLBOOK_AUTH_PEPPER: randomBytes(32).toString('hex'),
-        ROLLBOOK_BOOTSTRAP_USER: 'owner',
-        ROLLBOOK_BOOTSTRAP_PASSWORD: password,
-        ROLLBOOK_ALLOW_INSECURE_HTTP: 'true',
-      },
-      stdio: 'ignore',
-    });
-    for (let i = 0; i < 100; i++) {
-      try {
-        if ((await fetch(base + '/healthz')).ok) break;
-      } catch {}
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    browser = await chromium.launch();
-    page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 900 } });
-    page.setDefaultTimeout(5500);
-    const errors = [];
-    page.on('pageerror', (err) => errors.push(err.message));
-    const shot = async (name) => {
-      if (shots) await page.screenshot({ path: path.join(shots, name + '.png') });
-    };
-    const button = (name) => page.getByRole('button', { name, exact: true });
+test('硬件配件真实服务：键盘建档、套装分件、提议审批与浅深主题', { timeout: 120000 }, (t) =>
+  withService(process.env.ROLLBOOK_PART_SHOTS, async ({ page, base, headers, binary, dir, button, shot }) => {
     const field = (name) => page.locator('.part-dialog [name="' + name + '"]');
-    const auth = await page.request.post(base + '/api/auth/login', { data: { login: 'owner', password } });
-    assert.equal(auth.status(), 200);
-    const headers = {
-      'X-CSRF-Token': (await page.context().cookies()).find((c) => c.name === 'rollbook_csrf').value,
-    };
     const post = async (data) => {
       const response = await page.request.post(base + '/api/parts', {
         headers,
@@ -375,16 +325,5 @@ test('硬件配件真实服务：键盘建档、套装分件、提议审批与�
     await page.evaluate(() => localStorage.setItem('rollbook.language', 'en'));
     await page.goto(base + '/assets?tab=parts&id=' + encodeURIComponent(ids[1]));
     await page.locator('.parts-detail').getByText('In repair', { exact: true }).waitFor();
-    assert.deepEqual(errors, []);
-  } catch (err) {
-    if (page && shots) await page.screenshot({ path: path.join(shots, 'failure.png') });
-    throw err;
-  } finally {
-    await browser?.close();
-    if (app && app.exitCode === null) {
-      app.kill();
-      await once(app, 'exit');
-    }
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
+  })
+);

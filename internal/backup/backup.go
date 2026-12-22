@@ -18,6 +18,7 @@ import (
 
 	"github.com/CosmoGao/rollbook/internal/catalog"
 	"github.com/CosmoGao/rollbook/internal/db"
+	"github.com/CosmoGao/rollbook/internal/search"
 	"github.com/CosmoGao/rollbook/internal/secrets"
 	"gopkg.in/yaml.v3"
 )
@@ -29,7 +30,7 @@ var ErrInvalid = errors.New("invalid backup")
 var ErrConflict = errors.New("merge conflict")
 
 // 表名固定，避免导入文件控制 SQL；顺序只用于稳定输出。
-var catalogTables = []string{"objects", "locations", "uplinks", "hosts", "networks", "ips", "services", "ports", "endpoints", "dependencies", "versions", "credentials", "notes", "contexts", "changes", "version_checks", "host_offline_operations", "purchases", "parts", "part_moves", "host_retirements"}
+var catalogTables = []string{"objects", "locations", "uplinks", "hosts", "networks", "ips", "services", "ports", "endpoints", "dependencies", "versions", "credentials", "notes", "contexts", "changes", "version_checks", "host_offline_operations", "purchases", "parts", "part_moves", "host_retirements", "monitors"}
 var fullTables = append(append([]string{}, catalogTables...), "users", "api_keys", "identity_bindings", "auth_settings")
 
 type File struct {
@@ -153,6 +154,9 @@ func Parse(data []byte) (File, Preview, error) {
 	// 旧备份两表均缺。只缺一张会导致套装不完整，拒绝恢复。
 	if f.Tables == nil {
 		return f, p, ErrInvalid
+	}
+	if _, ok := f.Tables["monitors"]; !ok {
+		f.Tables["monitors"] = []map[string]any{}
 	}
 	_, hasMoves := f.Tables["part_moves"]
 	_, hasRetirements := f.Tables["host_retirements"]
@@ -299,13 +303,13 @@ func apply(ctx context.Context, conn *sql.Conn, f File) error {
 			}
 		}
 	}
+	if err := validateRelations(ctx, tx); err != nil {
+		return err
+	}
 	if err := catalog.ValidateParts(ctx, tx); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO search_documents(object_id,name,aliases,tags,description,url)
- SELECT o.id,o.name,coalesce((SELECT group_concat(value,' ') FROM json_each(o.aliases_json)),''),
- coalesce((SELECT group_concat(value,' ') FROM json_each(o.tags_json)),''),trim(o.id||' '||coalesce(l.description,'')||' '||coalesce(h.model,'')||' '||coalesce(h.kind,'')),coalesce(e.url,'')
- FROM objects o LEFT JOIN locations l ON l.id=o.id LEFT JOIN hosts h ON h.id=o.id LEFT JOIN endpoints e ON e.id=o.id`); err != nil {
+	if err := search.IndexDocuments(ctx, tx, ""); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions"); err != nil {
@@ -363,7 +367,7 @@ func Validate(ctx context.Context, f File) error {
 	if n != m {
 		return ErrInvalid
 	}
-	return validateRelations(ctx, d)
+	return nil
 }
 func (s Service) Restore(ctx context.Context, f File) error {
 	if f.Kind == "full" {
@@ -422,40 +426,13 @@ func WriteAtomic(path string, data []byte) error {
 	return d.Sync()
 }
 
-// validateRelations checks references stored in JSON and network addresses, which SQLite foreign keys cannot cover.
-type relationQuerier interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}
-
-func validateRelations(ctx context.Context, d relationQuerier) error {
+// 合并、恢复预检及正式恢复都在整批数据写入后、提交前校验最终关系。
+func validateRelations(ctx context.Context, d *sql.Tx) error {
 	// 释放后的地址占位符必须对应已保存的操作快照，且原地址仍在网段内。
-	released := map[string]string{}
-	snapshots, err := d.QueryContext(ctx, "SELECT snapshot_json FROM host_offline_operations ORDER BY created_at,id")
-	if err != nil {
-		return err
+	released, err := catalog.ReleasedIPAddresses(ctx, d)
+	if errors.Is(err, catalog.ErrInvalid) {
+		return ErrInvalid
 	}
-	for snapshots.Next() {
-		var raw string
-		if err = snapshots.Scan(&raw); err != nil {
-			snapshots.Close()
-			return err
-		}
-		var items []struct {
-			ID            string `json:"id"`
-			BeforeAddress string `json:"before_address"`
-		}
-		if json.Unmarshal([]byte(raw), &items) != nil {
-			snapshots.Close()
-			return ErrInvalid
-		}
-		for _, item := range items {
-			if item.BeforeAddress != "" {
-				released[item.ID] = item.BeforeAddress
-			}
-		}
-	}
-	err = snapshots.Err()
-	snapshots.Close()
 	if err != nil {
 		return err
 	}
@@ -510,6 +487,9 @@ func validateRelations(ctx context.Context, d relationQuerier) error {
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
+		return err
+	}
+	if err = catalog.ValidateMonitors(ctx, d, released); err != nil {
 		return err
 	}
 	ids := map[string]bool{}

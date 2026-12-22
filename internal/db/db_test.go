@@ -20,7 +20,7 @@ func TestMigrationAndSQLiteFeatures(t *testing.T) {
 		if err := database.QueryRow("SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil {
 			t.Fatal(err)
 		}
-		if count != 20 {
+		if count != 21 {
 			t.Fatalf("migration count = %d", count)
 		}
 		var mode string
@@ -151,6 +151,7 @@ func TestUpgradeV15PreservesUserKeyAndSession(t *testing.T) {
 	for _, q := range []string{
 		"PRAGMA foreign_keys=ON",
 		"CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT)",
+		"CREATE TABLE hosts(id,kind,net_role,uplink_id,parent_host_id,location_id,model,os,os_version,resources_json,mgmt_url)",
 		"CREATE TABLE users(id TEXT PRIMARY KEY,login TEXT NOT NULL UNIQUE,password_hash TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,password_reset_at TEXT)",
 		"CREATE TABLE api_keys(id TEXT PRIMARY KEY,name TEXT,token_hash BLOB,level TEXT,issuer_user_id TEXT REFERENCES users(id),created_at TEXT)",
 		"CREATE TABLE sessions(id_hash BLOB PRIMARY KEY,user_id TEXT REFERENCES users(id),expires_at TEXT,csrf_hash BLOB)",
@@ -257,5 +258,31 @@ func TestV19ToMovesPreservesStock(t *testing.T) {
 	if err := d.QueryRow(`SELECT count(*) FROM parts p JOIN purchases b ON p.purchase_id=b.id WHERE p.rev=7 AND p.data_json->>'state'='idle'
  AND NOT EXISTS(SELECT 1 FROM part_moves) AND NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check)`).Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)
+	}
+}
+
+func TestV20MonitorUpgrade(t *testing.T) {
+	d := upgradeFixture(t, 20, `INSERT INTO objects(id,type,name,created_at,created_by,updated_at,updated_by) VALUES
+ ('location:desk','location','书桌','now','owner','now','owner'),('host:screen','host','4K 显示器','now','owner','now','owner'),
+ ('host:pc','host','PC','now','owner','now','owner'), ('host:vm','host','VM','now','owner','now','owner');
+ INSERT INTO locations(id,kind) VALUES('location:desk','桌面');
+ INSERT INTO hosts(id,kind,location_id,model) VALUES('host:screen','其他设备','location:desk','Sample'),('host:pc','物理机','location:desk',NULL);
+ INSERT INTO hosts(id,kind,location_id,parent_host_id) VALUES('host:vm','虚拟机','location:desk','host:pc');
+ INSERT INTO purchases VALUES('purchase:012345abcdef',1,'{}');
+ INSERT INTO parts VALUES ('part:012345abcdef-01','purchase:012345abcdef',2,'{"state":"installed","category":"hdd"}');
+ INSERT INTO part_moves(id,part_id,part_rev,moved_at,reason,from_state,from_storage,state,storage,host_id,host_name,slot)
+ VALUES('move:1','part:012345abcdef-01',2,'2026-01-01','首次安装','idle','','installed','','host:pc','PC','A');`)
+	for query, want := range map[string]int{
+		"SELECT count(*) FROM monitors": 0,
+		"SELECT count(*) FROM hosts WHERE id='host:screen' AND kind='其他设备' AND model='Sample' AND location_id='location:desk'":  1,
+		"SELECT count(*) FROM hosts h JOIN part_moves m ON h.parent_host_id=m.host_id WHERE h.id='host:vm' AND m.slot='A'":      1,
+		"SELECT count(*) FROM sqlite_master WHERE type='index' AND name IN ('hosts_parent','hosts_location','part_moves_host')": 3,
+		"SELECT count(*) FROM pragma_foreign_key_check": 0,
+		"PRAGMA foreign_keys":                           1,
+	} {
+		var got int
+		if err := d.QueryRow(query).Scan(&got); err != nil || got != want {
+			t.Fatal(query, got, err)
+		}
 	}
 }

@@ -19,6 +19,7 @@ import { mountDetail, unmountDetail } from './AssetDetail';
 import { openFirstRun } from './FirstRun';
 import { unmountBrowse } from './Browse';
 import { t, enumLabel, language } from './catalog-i18n';
+import { fieldLabel } from './lib/field-labels';
 
 const root = document.getElementById('content')!;
 const types: Record<string, string> = {
@@ -83,13 +84,15 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
       redirect_url: '回调 URL',
       secret_action: '敏感凭据',
     };
+    const label = (name: string) =>
+      name?.startsWith('fields.') ? fieldLabel(name, language.startsWith('en')) : t(fieldNames[name] || name);
     const fields = (data.fields || []).map(
       (field: { field: string; reason: string; expected?: string; references?: string[] }) =>
-        `${t(fieldNames[field.field] || field.field)}: ${field.reason}${
+        `${label(field.field)}: ${field.reason}${
           field.expected ? ' (' + t('期望：') + field.expected + ')' : ''
         }${field.references?.length ? '; ' + t('引用方：') + field.references.join(', ') : ''}`
     );
-    throw new Error(t(fields.join('\n') || data.message || `请求失败 (${response.status})`));
+    throw Object.assign(new Error(t(fields.join('\n') || data.message || `请求失败 (${response.status})`)), { fields: data.fields });
   }
   return data as T;
 }
@@ -130,7 +133,8 @@ export function openObject(id: string, type?: string) {
   mountDetail(root, { id, type, api, t, enumLabel, types, open: openObject, navigate });
 }
 
-const assetForm = (type: string) => openAssetForm(type, null, api, t, enumLabel, types, openObject);
+const assetForm = (type: string, prefill?: Record<string, string>) =>
+  openAssetForm(type, null, api, t, enumLabel, types, openObject, prefill);
 
 export function openNewAsset(type = 'host') {
   assetForm(type);

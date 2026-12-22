@@ -1,6 +1,8 @@
 import React, { useId, useState } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { QueryClientProvider, useQueries, useQuery } from '@tanstack/react-query';
+import { Filters, MonitorFilters } from './Monitor';
+import { Monitor, deviceStatus, monitorSummary } from './monitor-fields';
 import { Parts, PartsHeading } from './Parts';
 import { Button } from './components/ui/button';
 import { StatusBadge } from './components/ui/badge';
@@ -20,7 +22,7 @@ type Asset = {
   site_name?: string;
   primary_ip?: string;
   kind?: string;
-  fields?: Record<string, unknown>;
+  fields?: Record<string, unknown> & { monitor?: Monitor };
 };
 type API = <T>(path: string, options?: RequestInit) => Promise<T>;
 let root: Root | undefined;
@@ -54,6 +56,7 @@ const types: Record<string, string> = {
   note: '笔记',
 };
 const tabs = ['location', 'host', 'network', 'service'] as const;
+const isSite = (item: Asset) => item.kind === '站点' || item.fields?.kind === '站点';
 
 function LocationCard({
   item,
@@ -112,7 +115,7 @@ export function unmountAssets() {
 export function mountAssets(
   target: Element,
   api: API,
-  onCreate: (type: string) => void,
+  onCreate: (type: string, prefill?: Record<string, string>) => void,
   onOpen: (id: string, type: string) => void,
   enumLabel: (field: string, value: string) => string,
   initialType = 'location',
@@ -143,7 +146,7 @@ function Assets({
   initialView,
 }: {
   api: API;
-  onCreate: (type: string) => void;
+  onCreate: (type: string, prefill?: Record<string, string>) => void;
   onOpen: (id: string, type: string) => void;
   enumLabel: (field: string, value: string) => string;
   initialType: string;
@@ -164,6 +167,8 @@ function Assets({
   const [view, setView] = useState(initialView);
   const [kind, setKind] = useState('');
   const [site, setSite] = useState('');
+  const [filters, setFilters] = useState<Filters>({});
+  const monitorsOnly = type === 'host' && kind === '显示器';
 
   const mainTabIndex = tabs.indexOf(type as (typeof tabs)[number]);
   const tabQueries = useQueries({
@@ -177,7 +182,16 @@ function Assets({
     queryFn: () => api<Asset[]>('/api/browse?type=' + type),
     enabled: mainTabIndex === -1 && !isPart,
   });
-  const query = mainTabIndex >= 0 ? tabQueries[mainTabIndex] : otherQuery;
+  const badPower = filters.min_usb_c_watts && !/^\d+$/.test(filters.min_usb_c_watts);
+  const monitors = useQuery({
+    queryKey: ['monitors', filters],
+    queryFn: async () => {
+      const response = await api<{ items: Asset[] }>('/api/monitors?' + new URLSearchParams(filters));
+      return response.items;
+    },
+    enabled: monitorsOnly && !badPower,
+  });
+  const query = monitorsOnly ? monitors : mainTabIndex >= 0 ? tabQueries[mainTabIndex] : otherQuery;
   const sitesQuery = tabQueries[0];
 
   const searchQuery = useQuery({
@@ -203,11 +217,13 @@ function Assets({
   const permissionDenied = [query.error, searchQuery.error, services.error, ips.error].some(
     (error) => error instanceof Error && /权限不足|permission denied/i.test(error.message)
   );
+  const matchesSite = (item: Asset) => {
+    const siteId = isSite(item) ? item.id : item.site_id;
+    return !site || (site === '__unassigned__' ? !siteId : siteId === site);
+  };
   const items = (query.data || []).filter((item) =>
     type === 'host'
-      ? (!search.trim() || matched.has(item.id)) &&
-        (!kind || item.kind === kind) &&
-        (!site || (site === '__unassigned__' ? !item.site_id : item.site_id === site))
+      ? (!search.trim() || matched.has(item.id)) && (!kind || item.kind === kind) && matchesSite(item)
       : (item.name + ' ' + item.id + ' ' + (item.site_name || ''))
           .toLocaleLowerCase()
           .includes(search.toLocaleLowerCase())
@@ -246,11 +262,23 @@ function Assets({
     );
   };
 
-  const ipColHeader = type === 'network' ? 'CIDR' : en ? 'Primary IP' : '主 IP';
+  const ipColHeader = monitorsOnly
+    ? en
+      ? 'Display and power'
+      : '屏幕与供电'
+    : type === 'host' && items.some((item) => item.fields?.monitor)
+      ? en
+        ? 'Primary IP / Display'
+        : '主 IP / 屏幕'
+      : type === 'network'
+        ? 'CIDR'
+        : en
+          ? 'Primary IP'
+          : '主 IP';
   const colHeaders = [
     en ? 'Name' : '名称',
-    en ? 'Kind' : '类别',
-    en ? 'Site' : '站点',
+    monitorsOnly ? (en ? 'Model' : '厂商与型号') : en ? 'Kind' : '类别',
+    monitorsOnly ? (en ? 'Location' : '位置') : en ? 'Site' : '站点',
     ipColHeader,
     en ? 'Status' : '状态',
   ];
@@ -309,11 +337,17 @@ function Assets({
             {en ? 'View, create, and maintain catalog assets by type.' : '按类型查看、新建和维护清册。'}
           </p>
         </div>
-        <Button onClick={() => onCreate(type)}>{en ? 'New' : '新建'}</Button>
+        <Button
+          onClick={() =>
+            onCreate(type, monitorsOnly ? { kind: '显示器', location_id: filters.location_id } : undefined)
+          }
+        >
+          {en ? 'New' : '新建'}
+        </Button>
       </div>
       {typeBar}
       <div className="filter-toolbar asset-toolbar">
-        <div className="filter-fields">
+        <div className={monitorsOnly ? 'filter-fields monitor-toolbar' : 'filter-fields'}>
           <input
             type="search"
             value={search}
@@ -326,7 +360,10 @@ function Assets({
               <select
                 aria-label={en ? 'Device kind' : '设备类别'}
                 value={kind}
-                onChange={(event) => setKind(event.target.value)}
+                onChange={(event) => {
+                  setKind(event.target.value);
+                  setFilters({});
+                }}
               >
                 <option value="">{en ? 'All kinds' : '全部类别'}</option>
                 {[
@@ -345,6 +382,7 @@ function Assets({
                   '智能家居中枢与网关',
                   '家电',
                   '传感器与控制器',
+                  '显示器',
                   '其他设备',
                 ].map((value) => (
                   <option value={value} key={value}>
@@ -355,11 +393,15 @@ function Assets({
               <select
                 aria-label={en ? 'Site' : '站点'}
                 value={site}
-                onChange={(event) => setSite(event.target.value)}
+                onChange={(event) => {
+                  setSite(event.target.value);
+                  const { location_id, ...rest } = filters;
+                  setFilters(rest);
+                }}
               >
                 <option value="">{en ? 'All sites' : '全部站点'}</option>
                 {(sitesQuery.data || [])
-                  .filter((item) => item.kind === '站点' || item.fields?.kind === '站点')
+                  .filter(isSite)
                   .map((item) => (
                     <option value={item.id} key={item.id}>
                       {item.name}
@@ -367,6 +409,18 @@ function Assets({
                   ))}
                 <option value="__unassigned__">{en ? 'Unassigned site' : '未归属站点'}</option>
               </select>
+              {monitorsOnly && (
+                <MonitorFilters
+                  en={en}
+                  locations={(sitesQuery.data || []).filter(matchesSite)}
+                  resolutions={(tabQueries[1].data || []).flatMap(
+                    (item) => item.fields?.monitor?.resolution || []
+                  )}
+                  filters={filters}
+                  badPower={!!badPower}
+                  setFilters={setFilters}
+                />
+              )}
             </>
           )}
           {(search || kind || site) && (
@@ -376,6 +430,7 @@ function Assets({
                 setSearch('');
                 setKind('');
                 setSite('');
+                setFilters({});
               }}
             >
               {en ? 'Clear filters' : '清空筛选'}
@@ -401,9 +456,13 @@ function Assets({
           </div>
         )}
       </div>
-      {query.isLoading ||
-      (type === 'host' && search.trim() && searchQuery.isLoading) ||
-      (treeEnabled && (services.isLoading || ips.isLoading)) ? (
+      {monitorsOnly && badPower ? (
+        <p className="error" id="power-filter-error" role="alert">
+          {en ? 'Enter a non-negative whole number of watts.' : '最低供电功率请填写非负整数。'}
+        </p>
+      ) : query.isLoading ||
+        (type === 'host' && search.trim() && searchQuery.isLoading) ||
+        (treeEnabled && (services.isLoading || ips.isLoading)) ? (
         <SkeletonRows />
       ) : query.isError || searchQuery.isError || (treeEnabled && (services.isError || ips.isError)) ? (
         <div className="error" role="alert">
@@ -439,19 +498,13 @@ function Assets({
       ) : items.length ? (
         <CatalogTable headers={colHeaders} responsiveCards>
           {items.map((item) => {
+            const monitor = item.fields?.monitor;
             const statusValue = item.status || '在用';
-            const statusText =
-              statusValue === '停用'
-                ? en
-                  ? 'Inactive'
-                  : '停用'
-                : statusValue === '计划中'
-                  ? en
-                    ? 'Planned'
-                    : '计划中'
-                  : en
-                    ? 'Active'
-                    : '在用';
+            const statusText = item.retired_at
+              ? en
+                ? 'Retired'
+                : '已退役'
+              : enumLabel('status', statusValue);
             const addressValue =
               item.primary_ip ||
               (item.type === 'network' && item.fields?.cidr ? String(item.fields.cidr) : '') ||
@@ -472,13 +525,25 @@ function Assets({
                   {item.name}
                 </td>
                 <td className="asset-kind-cell" data-label={colHeaders[1]}>
-                  {item.kind ? enumLabel('kind', item.kind) : label(item.type) || item.type}
+                  {monitorsOnly
+                    ? [monitor?.brand, item.fields?.model].filter(Boolean).join(' ') || '—'
+                    : item.kind
+                      ? enumLabel('kind', item.kind)
+                      : label(item.type) || item.type}
                 </td>
                 <td className="asset-site-cell" data-label={colHeaders[2]}>
-                  {item.site_name || '—'}
+                  {monitorsOnly
+                    ? sitesQuery.data?.find((x) => x.id === item.fields?.location_id)?.name ||
+                      String(item.fields?.location_id)
+                    : item.site_name || '—'}
                 </td>
-                <td className="asset-ip-cell" data-label={colHeaders[3]}>
-                  {addressValue ? (
+                <td
+                  className={monitor ? 'asset-ip-cell monitor-spec-cell' : 'asset-ip-cell'}
+                  data-label={monitor && !monitorsOnly ? (en ? 'Display' : '屏幕') : colHeaders[3]}
+                >
+                  {monitor ? (
+                    monitorSummary(monitor, en)
+                  ) : addressValue ? (
                     <span className="ip-copy-wrap">
                       <span className="mono">{addressValue}</span>
                       <CopyButton
@@ -497,7 +562,7 @@ function Assets({
                   )}
                 </td>
                 <td className="asset-status-cell" data-label={colHeaders[4]}>
-                  <StatusBadge status={statusValue} label={item.retired_at ? (en ? 'Retired' : '已退役') : statusText} />
+                  <StatusBadge {...deviceStatus(monitor, statusValue, statusText, en)} />
                 </td>
               </tr>
             );
@@ -505,7 +570,7 @@ function Assets({
         </CatalogTable>
       ) : (
         <div className="empty">
-          {query.data?.length
+          {query.data?.length || monitorsOnly
             ? en
               ? 'No matching assets'
               : '没有匹配的资产'

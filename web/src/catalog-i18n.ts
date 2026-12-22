@@ -34,7 +34,7 @@ export function t(value:unknown):string{
 }
 // 业务枚举的显示文案与导航文案分开；选项 value 仍为中文规范值。
 const enumTranslations:Record<string,Record<string,string>>={
- kind:{站点:'Site',房间:'Room',机柜:'Rack',桌面:'Desk',物理机:'Physical host',NAS:'NAS',虚拟机:'Virtual machine',LXC:'LXC',容器:'Container',网络设备:'Network device',智能电视:'Smart TV',游戏机:'Game console',机顶盒与播放器:'Set-top box and media player',音箱与音频设备:'Speaker and audio device',摄像头与门铃:'Camera and doorbell',打印与扫描设备:'Printer and scanner',智能家居中枢与网关:'Smart home hub and gateway',家电:'Appliance',传感器与控制器:'Sensor and controller',其他设备:'Other device',内网直连:'Direct access',反向代理:'Reverse proxy','Cloudflare Tunnel':'Cloudflare Tunnel',导航页卡片:'Navigation card',运维笔记:'Operations note',故障:'Incident',决策:'Decision',待办:'Todo'},
+ kind:{站点:'Site',房间:'Room',机柜:'Rack',桌面:'Desk',物理机:'Physical host',NAS:'NAS',虚拟机:'Virtual machine',LXC:'LXC',容器:'Container',网络设备:'Network device',智能电视:'Smart TV',游戏机:'Game console',机顶盒与播放器:'Set-top box and media player',音箱与音频设备:'Speaker and audio device',摄像头与门铃:'Camera and doorbell',打印与扫描设备:'Printer and scanner',智能家居中枢与网关:'Smart home hub and gateway',家电:'Appliance',传感器与控制器:'Sensor and controller',其他设备:'Other device',显示器:'Monitor',内网直连:'Direct access',反向代理:'Reverse proxy','Cloudflare Tunnel':'Cloudflare Tunnel',导航页卡片:'Navigation card',运维笔记:'Operations note',故障:'Incident',决策:'Decision',待办:'Todo'},
  status:{在用:'Active',停用:'Inactive',计划中:'Planned'}
 };
 export function enumLabel(field:string,value:unknown):string{
