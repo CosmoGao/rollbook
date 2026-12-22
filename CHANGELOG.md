@@ -4,7 +4,12 @@
 
 ## [v0.16.0](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.0)
 
-本节归档 `v0.15.0..main` 中截至 `041123d` 的五个 PR。[#89](https://github.com/CosmoGao/rollbook/pull/89) 仅回写 `v0.15.0` 正式产物核验证据，不计入本版功能变更。当前待打 tag，Release 链接将在正式发布后生效。详见[发布说明](docs/release-notes-v0.16.0.md)。
+本版覆盖 `v0.15.0..v0.16.0` 的六个 PR。[#89](https://github.com/CosmoGao/rollbook/pull/89) 仅回写上一版产物证据，[#94](https://github.com/CosmoGao/rollbook/pull/94) 归档本版发布文档。四项功能见下文。
+
+正式 annotated tag `v0.16.0` 解引用至 [`dcbeefc0907e0a759bb3a3d9f0ba17ab2b1fe8ee`](https://github.com/CosmoGao/rollbook/commit/dcbeefc0907e0a759bb3a3d9f0ba17ab2b1fe8ee)。[发布说明与核验记录](docs/release-notes-v0.16.0.md) 在发布后补入，原 tag 保持不变。发布不会自动升级现有实例。
+
+- GHCR 双架构镜像的版本与提交标签均已核对。部署请固定 `ghcr.io/cosmogao/rollbook:v0.16.0@sha256:55388cc902970f6cde1fac6d486d0ab588222b94787793a2edc6252e6de98156`。
+- 六个平台的 CLI 归档与 `install.sh` 均通过 `sha256sum -c SHA256SUMS` 校验。`linux/amd64` 实测输出 `rollbook v0.16.0 (dcbeefc)`。
 
 ### 新增
 
