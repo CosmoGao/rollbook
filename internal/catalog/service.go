@@ -699,7 +699,10 @@ func (s Service) Review(ctx context.Context, p auth.Principal, changeID string, 
 		if action != "move_parts" && (objectType == "part") != (action == "save_part") {
 			return Object{}, ErrInvalid
 		}
-		if action != "create" && action != "save_part" && action != "move_parts" {
+		if (objectType == "plan") != (action == "change_plan") {
+			return Object{}, ErrInvalid
+		}
+		if action != "create" && action != "save_part" && action != "move_parts" && action != "change_plan" {
 			o, e = get(ctx, tx, id)
 			if e != nil {
 				return Object{}, e
@@ -731,6 +734,20 @@ func (s Service) Review(ctx context.Context, p auth.Principal, changeID string, 
 			}
 		}
 		switch action {
+		case "change_plan":
+			c, err := planProposal(ctx, tx, diff, id, objectType, reason, rev)
+			if err != nil {
+				return Object{}, err
+			}
+			if err = applyPlan(ctx, tx, c, reason); err != nil {
+				return Object{}, err
+			}
+			if c.Action == "reserve" {
+				if err = recordReservationBase(ctx, tx, changeID, c); err != nil {
+					return Object{}, err
+				}
+			}
+			o = Object{ID: id, Type: "plan", Rev: rev + 1}
 		case "move_parts":
 			var batch MoveBatch
 			if err := decodePartJSON([]byte(diff), &batch); err != nil {
@@ -848,6 +865,8 @@ func referencedBy(ctx context.Context, tx *sql.Tx, id string) error {
 	// 待审补录和流转尚未写入扩展表。host_revs 包括所有来源、目标和退役设备，
 	// 在审批或驳回前禁止删除，避免同编号、同版本的新设备承接旧提议。
 	err := tx.QueryRowContext(ctx, `SELECT part_id FROM part_moves WHERE host_id=?1
+ UNION ALL SELECT id FROM hardware_plans WHERE host_id=?1
+ UNION ALL SELECT id FROM changes WHERE action='change_plan' AND state='待确认' AND diff_json->>'host_id'=?1
  UNION ALL SELECT id FROM host_retirements WHERE id=?1
  UNION ALL SELECT id FROM monitors WHERE id=?1
  UNION ALL SELECT id FROM changes WHERE action='update' AND state='待确认' AND object_id=?1

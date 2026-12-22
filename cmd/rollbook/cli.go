@@ -23,7 +23,7 @@ import (
 )
 
 const cliHelp = `用法: rollbook [--profile 名称] [--output table|json|yaml] 命令 [参数]
-命令: login search monitors parts save-part move-parts get create update propose note changes topology site network versions verify
+命令: login search monitors parts save-part move-parts plans change-plan get create update propose note changes topology site network versions verify
       context get|put export import template completion version mcp
 JSON 对象可直接传入或使用 @文件名。运行 rollbook <命令> --help 查看此帮助。`
 
@@ -612,7 +612,7 @@ func makePatch(sets []string) (json.RawMessage, error) {
 	return b, nil
 }
 func completion(out io.Writer, shell string) error {
-	cmds := "login search monitors parts save-part move-parts get create update propose note changes topology site network versions verify context export import template completion version mcp help"
+	cmds := "login search monitors parts save-part move-parts plans change-plan get create update propose note changes topology site network versions verify context export import template completion version mcp help"
 	var script string
 	switch shell {
 	case "bash":
@@ -666,13 +666,34 @@ func (r cliRunner) command(cmd string, a []string, base, key string) (method, pa
 		} else if len(a) > 1 {
 			err = errors.New("用法: rollbook parts [查询 | --host 设备ID | --id 配件ID]")
 		}
-	case "save-part", "move-parts":
+	case "plans":
+		filters := url.Values{}
+		for len(a) > 0 {
+			if len(a) < 2 || (a[0] != "--as-of" && a[0] != "--category" && a[0] != "--q") {
+				err = errors.New("用法: rollbook plans [--as-of YYYY-MM-DD] [--category memory] [--q 32GB]")
+				return
+			}
+			k := strings.ReplaceAll(a[0][2:], "-", "_")
+			if a[1] == "" || filters.Has(k) {
+				err = errors.New("请检查筛选条件")
+				return
+			}
+			filters.Set(k, a[1])
+			a = a[2:]
+		}
+		path = "/api/plans"
+		if len(filters) > 0 {
+			path += "?" + filters.Encode()
+		}
+	case "save-part", "move-parts", "change-plan":
 		if len(a) != 1 {
 			err = errors.New("用法: rollbook " + cmd + " <request-json|@file>")
 			return
 		}
 		method, path = "POST", "/api/parts"
-		if cmd == "move-parts" {
+		if cmd == "change-plan" {
+			path = "/api/plans"
+		} else if cmd == "move-parts" {
 			path += "/moves"
 		}
 		body, err = readJSONArg(a[0])

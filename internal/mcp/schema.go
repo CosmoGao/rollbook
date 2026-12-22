@@ -17,6 +17,8 @@ func programVersion() string {
 
 var descriptions = map[string]string{
 	"list_monitors":   "按具体位置、使用状态、分辨率（3840x2160 或 4K）、接口、最低 USB-C 供电瓦数筛选独立显示器，未知功率不匹配。补录用 propose_change，提交 kind=monitor 和完整 fields.monitor。",
+	"list_plans":      "按 as_of 所在季度查更换计划、保修、缺口与分币种预算。category 与 q（如 32GB）只筛闲置未预留件，不代表兼容。",
+	"change_plan":     "提交季度计划。新建 save 用 rev=0，编辑完整替换 plan 与 keep（沿用件 ID 到 rev）。reserve/release 给出 part_id 和 part_rev。所有操作带 host_id 和 host_rev。预留须网页人工确认。",
 	"list_parts":      "按编号、型号、规格或采购编号 q 查硬件配件，返回单件 rev、保修和按采购去重的金额。用 id 查单件及装拆历史，host_id 查设备装机明细。",
 	"move_parts":      "按件提交去向，change.moves 填 id、rev、state，安装用 host_id 和可选 slot，其他去向用 storage。host_revs 给出所有原和目标设备版本。换板和退役必须逐件确认。整机退役或提议需网页审批。",
 	"save_part":       "硬件建档用 rev=0、change.quantity 和 change.part，修改用 id、最新 rev 和完整 change.part。可省略 change.purchase 保持采购不变。提议级或 propose=true 需网页审批。",
@@ -210,4 +212,18 @@ func monitorSchema() map[string]any {
 			"warranty_months": map[string]any{"type": "integer", "minimum": 0, "maximum": 1200},
 			"warranty_until":  text, "replace_on": text, "replace_reason": text,
 		}}
+}
+
+func planSchema() map[string]any {
+	text := map[string]string{"type": "string"}
+	rev := map[string]any{"type": "integer", "minimum": 1}
+	return map[string]any{"type": "object", "additionalProperties": false, "required": []string{"action", "rev", "host_id", "host_rev"}, "properties": map[string]any{
+		"action": map[string]any{"type": "string", "enum": []string{"save", "reserve", "release", "cancel"}}, "id": text, "rev": map[string]any{"type": "integer", "minimum": 0}, "host_id": text, "host_rev": rev,
+		"part_id": text, "part_rev": rev, "keep": map[string]any{"type": "object", "additionalProperties": rev},
+		"plan": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"category", "planned_on", "target_qty"}, "properties": map[string]any{
+			"category":   map[string]any{"type": "string", "enum": []string{"device", "monitor", "memory", "ssd", "hdd", "motherboard", "cpu", "psu", "other"}},
+			"planned_on": map[string]string{"type": "string", "format": "date"}, "target_qty": map[string]any{"type": "integer", "minimum": 0, "maximum": 9999, "description": "0 表示淘汰，整机或显示器最多 1"},
+			"unit_price": map[string]string{"type": "string", "description": "预计新购单价，最多两位小数，未知省略"}, "currency": text,
+		}},
+	}}
 }

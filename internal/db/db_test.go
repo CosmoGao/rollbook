@@ -20,7 +20,7 @@ func TestMigrationAndSQLiteFeatures(t *testing.T) {
 		if err := database.QueryRow("SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil {
 			t.Fatal(err)
 		}
-		if count != 21 {
+		if count != 22 {
 			t.Fatalf("migration count = %d", count)
 		}
 		var mode string
@@ -284,5 +284,22 @@ func TestV20MonitorUpgrade(t *testing.T) {
 		if err := d.QueryRow(query).Scan(&got); err != nil || got != want {
 			t.Fatal(query, got, err)
 		}
+	}
+}
+
+func TestV21ToPlans(t *testing.T) {
+	d := upgradeFixture(t, 21, `
+ INSERT INTO objects(id,type,name,created_at,created_by,updated_at,updated_by) VALUES
+ ('location:a','location','站点','now','owner','now','owner'),('host:a','host','旧屏','now','owner','now','owner');
+ INSERT INTO locations(id,kind) VALUES('location:a','站点');
+ INSERT INTO hosts(id,kind,location_id) VALUES('host:a','显示器','location:a');
+ INSERT INTO monitors VALUES('host:a','{"state":"idle"}');
+ INSERT INTO purchases VALUES('purchase:012345abcdef',1,'{}');
+ INSERT INTO parts VALUES('part:012345abcdef-01','purchase:012345abcdef',7,'{"category":"memory","state":"idle"}');`)
+	var ok bool
+	if err := d.QueryRow(`SELECT EXISTS(SELECT 1 FROM monitors WHERE id='host:a') AND EXISTS(SELECT 1 FROM parts WHERE rev=7)
+ AND NOT EXISTS(SELECT 1 FROM hardware_plans) AND NOT EXISTS(SELECT 1 FROM part_reservations)
+ AND NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check)`).Scan(&ok); err != nil || !ok {
+		t.Fatal(ok, err)
 	}
 }

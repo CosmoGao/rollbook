@@ -199,6 +199,14 @@ func route(r *http.Request) (string, Args, bool) {
 				}
 			}
 			return "list_monitors", a, true
+		case path == "api/plans":
+			for k, v := range q {
+				if len(v) != 1 {
+					return "list_plans", Args{"invalid": nil}, true
+				}
+				a[k] = StringArg(v[0])
+			}
+			return "list_plans", a, true
 		case path == "api/parts":
 			for _, key := range []string{"category", "id", "host_id"} {
 				a[key] = StringArg(q.Get(key))
@@ -249,6 +257,8 @@ func route(r *http.Request) (string, Args, bool) {
 		}
 	}
 	switch {
+	case r.Method == "POST" && path == "api/plans":
+		return "change_plan", a, true
 	case r.Method == "POST" && path == "api/parts/moves":
 		return "move_parts", a, true
 	case r.Method == "POST" && path == "api/parts":

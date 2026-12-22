@@ -16,6 +16,7 @@ type Asset = {
   name: string;
   status?: string;
   retired_at?: string;
+  reserved_for?: string;
   site_id?: string;
   site_name?: string;
   host_id?: string;
@@ -152,7 +153,7 @@ function Search({
           <Badge tone="selected" className="tag">
             {typeLabel(item.type, en)}
           </Badge>
-          <StatusBadge status={statusValue} label={item.retired_at ? (en ? 'Retired' : '已退役') : item.type === 'part' ? partLabel(statusValue, en) : statusText} />
+          <StatusBadge status={statusValue} label={item.retired_at ? (en ? 'Retired' : '已退役') : item.type === 'part' ? partLabel(item.reserved_for ? 'active' : statusValue, en) : statusText} />
         </div>
         <div className="card-title">{item.name || item.id}</div>
         {item.type === 'part' && <div className="mono">{item.id}</div>}

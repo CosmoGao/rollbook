@@ -173,3 +173,100 @@
     }
   }
 }
+
+@layer components {
+  .planning {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    overflow-wrap: anywhere;
+  }
+  .planning .catalog-tabs {
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+  }
+  .planning label, .plan-dialog label, .plan-dialog select {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .planning .parts-line > label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+  .planning .parts-line :is(input, select) {
+    width: auto;
+    max-width: 100%;
+  }
+  .plan-total {
+    padding: var(--space-4);
+    background: var(--color-surface);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-card);
+    font-variant-numeric: tabular-nums;
+    justify-content: space-between;
+  }
+  .plan-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+    padding-block: var(--space-4);
+    border-bottom: var(--border-width) solid var(--color-border);
+  }
+  .plan-row h2 {
+    font-size: var(--font-size-title-sm);
+    line-height: var(--line-height-title-sm);
+  }
+  .plan-row .ui-button-link {
+    height: auto;
+    white-space: normal;
+    text-align: start;
+    padding-inline: 0;
+    text-decoration: underline;
+  }
+  .plan-row .parts-line {
+    margin-top: var(--space-2);
+  }
+  .plan-held {
+    grid-column: 1 / -1;
+  }
+  .plan-unit {
+    padding-block: var(--space-2);
+  }
+  .planning summary {
+    cursor: pointer;
+    padding-block: var(--space-2);
+  }
+  .plan-dialog fieldset {
+    min-width: 0;
+    flex-shrink: 0;
+  }
+  @media (max-width: 1199px) {
+    .plan-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-2);
+    }
+  }
+}
+
+@layer components {
+  .planning .plan-row h2 {
+    margin: 0;
+  }
+  .planning .plan-row .ui-badge {
+    font-size: var(--font-size-body);
+  }
+  .plan-dialog .asset-form-fields > .parts-line {
+    align-items: end;
+  }
+  @media (max-width: 767px) {
+    .planning .plan-row .ui-badge,
+    .planning .muted,
+    .planning .catalog-tabs button {
+      font-size: var(--font-size-mobile);
+      line-height: var(--line-height-mobile);
+    }
+  }
+}

@@ -12,7 +12,8 @@ import (
 )
 
 type Result struct {
-	RetiredAt string `json:"retired_at,omitempty"`
+	ReservedFor string `json:"reserved_for,omitempty"`
+	RetiredAt   string `json:"retired_at,omitempty"`
 	Summary
 	ID         string   `json:"id"`
 	Type       string   `json:"type"`
@@ -98,7 +99,8 @@ func (s Store) Search(ctx context.Context, q string) ([]Result, error) {
 		out = append(out, r)
 	}
 	// 配件独立检索，不进入宿主索引和拓扑。
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, coalesce(nullif(trim(coalesce(data_json->>'brand','')||' '||coalesce(data_json->>'model','')),''),data_json->>'category'), data_json->>'state'
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, coalesce(nullif(trim(coalesce(data_json->>'brand','')||' '||coalesce(data_json->>'model','')),''),data_json->>'category'), data_json->>'state',
+ coalesce((SELECT plan_id FROM part_reservations WHERE part_id=parts.id AND state='active'),'')
  FROM parts WHERE instr(lower(id),lower(?)) OR instr(lower(data_json->>'model'),lower(?)) OR instr(lower(data_json->>'serial'),lower(?)) OR instr(lower(data_json->>'brand'),lower(?)) ORDER BY id LIMIT 100`, q, q, q, q)
 	if err != nil {
 		return nil, err
@@ -106,7 +108,7 @@ func (s Store) Search(ctx context.Context, q string) ([]Result, error) {
 	defer rows.Close()
 	for rows.Next() {
 		r := Result{Type: "part"}
-		if err := rows.Scan(&r.ID, &r.Name, &r.Status); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Status, &r.ReservedFor); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

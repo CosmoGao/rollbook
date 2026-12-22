@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"math/big"
 	"regexp"
 	"slices"
@@ -44,18 +45,21 @@ type PartData struct {
 }
 
 type Part struct {
-	HostID     string     `json:"host_id,omitempty"`
-	HostName   string     `json:"host_name,omitempty"`
-	HostRev    int64      `json:"host_rev,omitempty"`
-	Slot       string     `json:"slot,omitempty"`
-	History    []PartMove `json:"history,omitempty"`
-	ID         string     `json:"id"`
-	Rev        int64      `json:"rev"`
-	Data       PartData   `json:"part"`
-	PurchaseID string     `json:"purchase_id"`
-	Purchase   Purchase   `json:"purchase"`
-	Quantity   int        `json:"quantity"`
-	Expires    string     `json:"expires,omitempty"`
+	ReservedFor  string     `json:"reserved_for,omitempty"`
+	ReservedHost string     `json:"reserved_host,omitempty"`
+	ReservedOn   string     `json:"reserved_on,omitempty"`
+	HostID       string     `json:"host_id,omitempty"`
+	HostName     string     `json:"host_name,omitempty"`
+	HostRev      int64      `json:"host_rev,omitempty"`
+	Slot         string     `json:"slot,omitempty"`
+	History      []PartMove `json:"history,omitempty"`
+	ID           string     `json:"id"`
+	Rev          int64      `json:"rev"`
+	Data         PartData   `json:"part"`
+	PurchaseID   string     `json:"purchase_id"`
+	Purchase     Purchase   `json:"purchase"`
+	Quantity     int        `json:"quantity"`
+	Expires      string     `json:"expires,omitempty"`
 }
 
 type PartChange struct {
@@ -182,6 +186,12 @@ func decodePartJSON(raw []byte, dest any) error {
 	return nil
 }
 
+// 预留期间允许修改存放位置和保修信息，但不能替换已确认的实物或规格。
+func (d PartData) sameHardware(other PartData) bool {
+	return d.Category == other.Category && d.Model == other.Model && d.Brand == other.Brand &&
+		d.Serial == other.Serial && maps.Equal(d.Specs, other.Specs)
+}
+
 func (p *Part) validate() error {
 	if !partPattern.MatchString(p.ID) || p.PurchaseID != purchaseFor(p.ID) || p.Quantity < 1 || p.Quantity > 99 {
 		return ErrInvalid
@@ -208,14 +218,17 @@ func purchaseFor(id string) string {
 }
 
 const partSelect = `SELECT p.id,p.rev,p.data_json,b.id,b.quantity,b.data_json,
- coalesce(m.host_id,''),coalesce(o.name,''),coalesce(o.rev,0),coalesce(m.slot,'')
- FROM parts p JOIN purchases b ON p.purchase_id=b.id
+ coalesce(m.host_id,''),coalesce(o.name,''),coalesce(o.rev,0),coalesce(m.slot,''),coalesce(r.plan_id,''),coalesce(h.host_id,''),coalesce(h.planned_on,''),
+ p.data_json->>'category',p.data_json->>'state'
+ FROM parts p LEFT JOIN part_reservations r ON r.part_id=p.id AND r.state='active'
+ LEFT JOIN hardware_plans h ON h.id=r.plan_id JOIN purchases b ON p.purchase_id=b.id
  LEFT JOIN part_moves m ON m.part_id=p.id AND m.removed_at IS NULL LEFT JOIN objects o ON m.host_id=o.id`
 
 func scanPart(row interface{ Scan(...any) error }) (Part, error) {
 	var p Part
 	var data, buy []byte
-	if err := row.Scan(&p.ID, &p.Rev, &data, &p.PurchaseID, &p.Quantity, &buy, &p.HostID, &p.HostName, &p.HostRev, &p.Slot); err != nil {
+	var category, state string
+	if err := row.Scan(&p.ID, &p.Rev, &data, &p.PurchaseID, &p.Quantity, &buy, &p.HostID, &p.HostName, &p.HostRev, &p.Slot, &p.ReservedFor, &p.ReservedHost, &p.ReservedOn, &category, &state); err != nil {
 		return p, err
 	}
 	if err := decodePartJSON(data, &p.Data); err != nil {
@@ -223,6 +236,10 @@ func scanPart(row interface{ Scan(...any) error }) (Part, error) {
 	}
 	if err := decodePartJSON(buy, &p.Purchase); err != nil {
 		return p, err
+	}
+	// SQL 库存筛选与 Go 校验必须读取相同的字段，防止备份中的重复键产生歧义。
+	if p.Data.Category != category || p.Data.State != state || (p.ReservedFor != "" && state != "idle") {
+		return p, ErrInvalid
 	}
 	if (p.Data.State == "installed") != (p.HostID != "") {
 		return p, ErrInvalid
@@ -465,6 +482,16 @@ func applyPart(ctx context.Context, tx *sql.Tx, id string, rev int64, raw []byte
 		}
 	}
 	before := item
+	if item.ReservedFor != "" {
+		if change.Part.State == "idle" && !change.Part.sameHardware(item.Data) {
+			return item, change, invalidField("part", "修改预留件规格前请先取消预留", "")
+		}
+		if change.Part.State != "idle" {
+			item.ReservedFor = ""
+			item.ReservedHost = ""
+			item.ReservedOn = ""
+		}
+	}
 	if change.Part.State == "installed" || before.Data.State == "installed" {
 		if before.Data.State != "installed" || change.Part.State != "installed" || change.Part.Storage != "" || change.Part.Category != before.Data.Category {
 			return item, change, invalidField("state", "请通过装拆操作变更已装配件，变更类别前需先拆下", "")

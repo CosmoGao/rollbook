@@ -1,6 +1,6 @@
 ---
 name: rollbook
-description: 查询和维护 Rollbook 清册中的显示器、硬件配件、站点、主机、IP、服务、入口、依赖与运维笔记。当用户问资产位置、服务依赖、版本、凭据引用或要求登记/修改资产时使用。
+description: 查询和维护 Rollbook 清册中的季度更新计划、备件预留、显示器、硬件配件、站点、主机、IP、服务、入口、依赖与运维笔记。当用户问资产位置、服务依赖、版本、凭据引用或要求登记/修改资产时使用。
 ---
 
 # Rollbook 清册
@@ -14,6 +14,31 @@ description: 查询和维护 Rollbook 清册中的显示器、硬件配件、站
    要看服务或主机的分层拓扑，调用 `topology` 并传 `id`；`view: "access"` 返回入口经反代、服务、宿主到父主机的访问链。`nodes` 保留 ID 数组，`details` 提供名称、类型、状态。
 2. 结果为空就明确说明清册未记录；不要凭空补造资产。注明数据的来源、核实时间与不确定性。
 3. `get_changes` 可查历史和待确认提议；`list_outdated` 的“待人工确认”不是已知升级版本。
+
+## 季度更新清单
+
+用 `list_plans`、`GET /api/plans?as_of=2027-01-01&category=memory&q=32GB` 或以下命令查询。先读 `quarter_start`、`quarter_end` 和 `as_of` 至 `through`。基准日用于选季度和过保窗口，库存是当前状态。类别与规格只筛选 `spares`。
+
+```sh
+rollbook plans --as-of 2027-01-01 --category memory --q 32GB
+rollbook change-plan @request.json
+```
+
+`reviews` 中 `warranty=expiring_soon` 表示当日至第 90 天过保，`this_quarter` 表示本季计划更换提醒。两者都只供复核。预算读 `plans` 内的 `shortage`、`budget` 以及分币种 `totals`、待估项数 `unpriced`。未知单价不可报零，也不要用实付价代填。已预留件仍为闲置，`list_parts` 会标出 `reserved_for`、`reserved_host` 和 `reserved_on`。
+
+用 `change_plan`、`POST /api/plans` 或 CLI 提交同一请求。下例编号和版本需替换成查询结果。新建时省略计划 ID，`rev` 填 0。按 `hosts` 取设备版本，按 `installed` 列出用户确认沿用的实物及版本。编辑须给计划 `id` 和最新 `rev`，完整替换 `plan` 和 `keep`，省略 `keep` 表示清空沿用。设备和类别固定，整机填 `device`，显示器填 `monitor`，配件用原类别。目标填 0 表示只淘汰。
+
+```json
+{"reason":"工作站扩容至 128 GB","propose":true,"change":{"action":"save","rev":0,"host_id":"host:workstation","host_rev":2,"plan":{"category":"memory","planned_on":"2027-02-01","target_qty":4,"unit_price":"350","currency":"CNY"},"keep":{"part:012345abcdef-01":2,"part:012345abcdef-02":2}}}
+```
+
+批准后重读计划。按规格列出可用件，请人核对适配性，不自动判断兼容。预留用下例，API Key 无论写入级别都不能直接确认预留。提议在网页批准前不锁库存。释放用 `release` 并重新获取实物和计划版本。取消整项用 `cancel`，省略 `part_id`、`part_rev`。冲突时重查，勿盲目重试。
+
+```json
+{"reason":"核对备用内存后调入","propose":true,"change":{"action":"reserve","id":"plan:0123456789abcdef0123456789abcdef","rev":1,"host_id":"host:workstation","host_rev":2,"part_id":"part:abcdef012345-01","part_rev":1}}
+```
+
+用 `move_parts` 装入目标设备后预留自动兑现，勿在沿用中重复填入。送修、退役或拆离目标机时自动释放。按计划编号查 `get_changes`，按实物编号查装拆历史和共享采购。
 
 ## 显示器
 
@@ -109,7 +134,7 @@ CLI 可用 `rollbook propose host:screen --rev 3 --set kind=monitor --set 'monit
 
 `installed` 表示装入、移装或原机沿用，须给出目标 `host_id`，槽位未知时省略。空槽位可并存。同设备已填写槽位不能重复。其他去向用 `idle`（拆下或返库）、`repair`（送修）、`retired`（永久退役），可在 `storage` 中写存放地点或去向。送修后先返库才可装机。退役不可恢复。每件只提交一次，版本或槽位冲突时整批不生效，重读后重新核对。
 
-更换主板时提交旧板、新板和所有已装件的去向，逐件与用户确认沿用件槽位。临时停用使用网页预览和恢复。整机永久退役须先核对服务及 IP，另在 `change` 内填写 `retire_host` 和对应版本，把所有已装件明确移出，空机传 `moves: []`。整机退役不会自动释放 IP 或停用关联服务，所有 Key 发起的整机退役都需网页审批。
+更换主板时提交旧板、新板和所有已装件的去向，逐件与用户确认沿用件槽位。临时停用使用网页预览和恢复。整机永久退役须先核对服务及 IP，另在 `change` 内填写 `retire_host` 和对应版本，把所有已装件明确移出，空机传 `moves: []`。整机退役不会自动释放 IP 或停用关联服务，所有 Key 发起的整机退役都需网页审批。提醒用户，批准一次即永久退役并取消批准时该机的所有季度计划、释放预留，包括提交提议后新增的计划和预留。
 
 待审流转会阻止删除相关设备。若删除被拒绝，按返回的引用编号在网页核对待审提议。驳回会解除该提议的引用，已生效的装拆历史仍会阻止删除。
 

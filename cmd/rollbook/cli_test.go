@@ -83,6 +83,8 @@ func TestPartMovesCommands(t *testing.T) {
 	}{
 		{"parts", []string{"--id", "part:demo"}, "GET", "/api/parts?id=part%3Ademo"},
 		{"parts", []string{"--host", "host:demo"}, "GET", "/api/parts?host_id=host%3Ademo"},
+		{"plans", []string{"--as-of", "2027-01-01", "--q", "32 GB"}, "GET", "/api/plans?as_of=2027-01-01&q=32+GB"},
+		{"change-plan", []string{`{"reason":"预算","propose":true}`}, "POST", "/api/plans"},
 		{"move-parts", []string{`{"reason":"移装","propose":true}`}, "POST", "/api/parts/moves"},
 	} {
 		method, path, body, _, err := (cliRunner{}).command(tc.cmd, tc.args, "", "")

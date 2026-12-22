@@ -165,7 +165,10 @@ export function MoveDialog({ api, en, host, mode, items, close, saved }: DialogP
       .then(([all, spares]) => {
         if (!live) return;
         setHosts(all.filter((h) => physical(h) && h.status === '在用' && h.id !== host?.id));
-        setStock(spares.items.filter((p) => !board || p.part.category === 'motherboard'));
+        setStock(spares.items.filter((p) =>
+          (!p.reserved_host || p.reserved_host === host?.id) &&
+          (!board || p.part.category === 'motherboard')
+        ));
       })
       .catch(() => {
         if (live) setFailed(true);
@@ -230,10 +233,10 @@ export function MoveDialog({ api, en, host, mode, items, close, saved }: DialogP
       const ok = await openConfirm({
         title: t('确认永久退役？', 'Confirm permanent retirement?'),
         target: [retire ? host?.name : '', ...retiring.map((m) => m.id)].filter(Boolean).join(' · '),
-        consequence: t(
-          '退役后无法恢复。其他配件按所选去向处理。',
-          'Retirement is permanent. Other parts follow their selected destinations.'
-        ),
+        consequence: retire
+          ? t('退役后无法恢复。将取消本机季度计划并释放预留，配件按所选去向处理。',
+              'Retirement is permanent. Cancels device plans and releases reservations. Parts follow their destinations.')
+          : t('退役后无法恢复。退役件将释放预留。', 'Retirement is permanent and releases reservations.'),
         confirmLabel: t('确认退役', 'Retire'),
         cancelLabel: t('取消', 'Cancel'),
         destructive: true,
@@ -384,7 +387,7 @@ export function MoveDialog({ api, en, host, mode, items, close, saved }: DialogP
                     !retire &&
                     !(board && p.part.category === 'motherboard') &&
                     (!host || host.status === '在用');
-                  const targets = hosts.filter((h) => h.id !== p.host_id);
+                  const targets = hosts.filter((h) => h.id !== p.host_id && (!p.reserved_host || p.reserved_host === h.id));
                   return (
                     <fieldset className="form-section" key={p.id}>
                       <legend>
@@ -398,6 +401,9 @@ export function MoveDialog({ api, en, host, mode, items, close, saved }: DialogP
                           .filter(Boolean)
                           .join(' · ')}
                       </div>
+                      {p.reserved_host && (
+                        <p>{t('已预留给', 'Reserved for')} {p.reserved_host} · {t('送修或退役将释放预留。', 'Repair or retirement releases the reservation.')}</p>
+                      )}
                       <label>
                         {t('去向', 'Destination')}
                         {!optional && required}

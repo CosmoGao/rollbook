@@ -3,6 +3,7 @@ import { createRoot, Root } from 'react-dom/client';
 import { QueryClientProvider, useQueries, useQuery } from '@tanstack/react-query';
 import { Filters, MonitorFilters } from './Monitor';
 import { Monitor, deviceStatus, monitorSummary } from './monitor-fields';
+import { Plans } from './Plans';
 import { Parts, PartsHeading } from './Parts';
 import { Button } from './components/ui/button';
 import { StatusBadge } from './components/ui/badge';
@@ -125,14 +126,18 @@ export function mountAssets(
   root = createRoot(target);
   root.render(
     <QueryClientProvider client={queryClient}>
-      <Assets
-        api={api}
-        onCreate={onCreate}
-        onOpen={onOpen}
-        enumLabel={enumLabel}
-        initialType={initialType}
-        initialView={initialView}
-      />
+      {new URLSearchParams(location.search).get('tab') === 'plans' ? (
+        <Plans api={api} onOpen={onOpen} />
+      ) : (
+        <Assets
+          api={api}
+          onCreate={onCreate}
+          onOpen={onOpen}
+          enumLabel={enumLabel}
+          initialType={initialType}
+          initialView={initialView}
+        />
+      )}
     </QueryClientProvider>
   );
 }
@@ -337,13 +342,18 @@ function Assets({
             {en ? 'View, create, and maintain catalog assets by type.' : '按类型查看、新建和维护清册。'}
           </p>
         </div>
-        <Button
-          onClick={() =>
-            onCreate(type, monitorsOnly ? { kind: '显示器', location_id: filters.location_id } : undefined)
-          }
-        >
-          {en ? 'New' : '新建'}
-        </Button>
+        <div className="parts-line">
+          <Button asChild variant="outline">
+            <a href="/assets?tab=plans">{en ? 'Quarterly plans' : '季度更新清单'}</a>
+          </Button>
+          <Button
+            onClick={() =>
+              onCreate(type, monitorsOnly ? { kind: '显示器', location_id: filters.location_id } : undefined)
+            }
+          >
+            {en ? 'New' : '新建'}
+          </Button>
+        </div>
       </div>
       {typeBar}
       <div className="filter-toolbar asset-toolbar">
