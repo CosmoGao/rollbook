@@ -131,7 +131,25 @@ func (s Service) ChangePlan(ctx context.Context, p auth.Principal, raw []byte, r
 	if err != nil {
 		return nil, err
 	}
+	if !pending && c.Action == "reserve" {
+		if err = recordReservationBase(ctx, tx, id, c); err != nil {
+			return nil, err
+		}
+	}
 	return map[string]string{"id": id, "object_id": c.ID, "state": state}, tx.Commit()
+}
+
+// 只在预留生效时写审计快照，保存点试跑生成的预留编号不能作为确认依据。
+func recordReservationBase(ctx context.Context, tx *sql.Tx, changeID string, c PlanChange) error {
+	var snapshot string
+	err := tx.QueryRowContext(ctx, `SELECT json_object('reservation_id',r.id,'part',json(p.data_json))
+ FROM part_reservations r JOIN parts p ON p.id=r.part_id
+ WHERE r.plan_id=? AND r.part_id=? AND r.state='active'`, c.ID, c.PartID).Scan(&snapshot)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE changes SET base_object_json=? WHERE id=?", snapshot, changeID)
+	return err
 }
 
 func applyPlan(ctx context.Context, tx *sql.Tx, c PlanChange, reason string) error {

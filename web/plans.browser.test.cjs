@@ -304,3 +304,102 @@ test('季度清单 · 工作站扩容与单屏更换', { timeout: 90000 }, () =>
     await budget('CNY 350.00');
   })
 );
+
+test('退役提议提交后新增计划和预留，单项及批量批准均一次生效', { timeout: 60000 }, () =>
+  withService(process.env.ROLLBOOK_PLAN_SHOTS, async ({ page, base, headers, button, shot }) => {
+    const post = async (path, data) => {
+      const r = await page.request.post(base + '/api/' + path, {
+        headers,
+        data: { reason: '季度检查', ...data },
+      });
+      assert.equal(r.status(), 200, await r.text());
+      return r.json();
+    };
+    const create = (id, name, fields) =>
+      post('assets', { base_rev: 0, object: { type: id.split(':')[0], id, name, fields } });
+    const location_id = 'location:lab';
+    await create(location_id, '实验室', { kind: '站点' });
+    const part = await post('parts', {
+      rev: 0,
+      change: {
+        quantity: 1,
+        part: { category: 'memory', state: 'idle', model: '备用内存', specs: { capacity_gb: '32' } },
+      },
+    });
+    const key = await page.request.post(base + '/api/keys', {
+      headers,
+      data: { name: 'planner', level: 'propose' },
+    });
+    assert.equal(key.status(), 201);
+    const auth = { Authorization: 'Bearer ' + (await key.json()).token, 'Content-Type': 'application/json' };
+    const planned_on = '2027-01-01';
+    const plans = async () => (await page.request.get(base + '/api/plans?as_of=' + planned_on)).json();
+    for (const mode of ['single', 'batch']) {
+      const host_id = 'host:' + mode;
+      await create(host_id, '工作站 ' + mode, { kind: '物理机', location_id });
+      const retire = await fetch(base + '/api/parts/moves', {
+        method: 'POST',
+        headers: auth,
+        body: JSON.stringify({
+          reason: '工作站退役申请',
+          change: { retire_host: host_id, host_revs: { [host_id]: 1 }, moves: [] },
+        }),
+      });
+      assert.equal(retire.status, 200);
+      const proposal = await retire.json();
+      assert.equal(proposal.state, '待确认');
+      const plan = await post('plans', {
+        change: {
+          host_id, host_rev: 1, rev: 0, action: 'save',
+          plan: { category: 'memory', planned_on, target_qty: 2, unit_price: '350', currency: 'CNY' },
+        },
+      });
+      await post('plans', {
+        reason: '已确认兼容',
+        change: {
+          host_id, host_rev: 1, rev: 1, action: 'reserve', id: plan.object_id,
+          part_id: part.id, part_rev: (await plans()).spares[0].rev,
+        },
+      });
+      const before = await plans();
+      assert.equal(before.totals.CNY, '350.00');
+      assert.equal(before.spares.length, 0);
+      const batch = mode === 'batch';
+      if (batch) {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.evaluate(() => localStorage.setItem('rollbook.theme', 'dark'));
+      }
+      await page.goto(base + '/pending');
+      const row = page.locator('section').filter({ hasText: '工作站退役申请' }).last();
+      await row.getByText(/取消该机当前所有季度计划并释放预留/).waitFor();
+      if (batch) {
+        await row.getByRole('checkbox').press('Space');
+        // 隐藏已选记录后，工具栏仍须提示退役影响。
+        await page.getByRole('searchbox', { name: '筛选记录' }).fill('无匹配项');
+        await row.waitFor({ state: 'detached' });
+        await page.locator('#batch-retirement').filter({ hasText: /取消该机当前所有季度计划并释放预留/ }).waitFor();
+      }
+      const approve = button(batch ? '批量批准' : '批准');
+      await approve.focus();
+      const description = await approve.evaluate((el) =>
+        document.getElementById(el.getAttribute('aria-describedby'))?.textContent
+      );
+      assert.match(description, /取消该机当前所有季度计划并释放预留/);
+      await shot('retire-' + mode);
+      const [response] = await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith(batch ? '/changes/batch' : '/approve')),
+        approve.press('Enter'),
+      ]);
+      assert.equal(response.status(), 200);
+      if (batch) assert.equal((await response.json()).results[0].ok, true);
+      const after = await plans();
+      const cancelled = after.plans.find((p) => p.id === plan.object_id);
+      assert.equal(after.hosts.find((h) => h.id === host_id).retired, true);
+      assert.equal(cancelled.cancelled, true);
+      assert.equal(cancelled.reservations[0].state, 'released');
+      assert.deepEqual(after.spares.map((p) => p.id), [part.id]);
+      assert.deepEqual(after.totals, {});
+      assert.equal(await page.getByRole('dialog').count(), 0);
+    }
+  })
+);

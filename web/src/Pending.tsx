@@ -18,6 +18,10 @@ let root: Root | undefined;
 
 type BatchError = string | { message: string; fields?: { reason: string; references?: string[] }[] };
 
+function isRetirement(item: Asset) {
+  return item.fields?.action === 'move_parts' && item.fields.object_type === 'host';
+}
+
 function batchFailure(error?: BatchError) {
   if (!error || typeof error === 'string') return error || '';
   if (!error.fields?.length) return error.message;
@@ -87,6 +91,12 @@ function Pending({
     enabled: true,
   });
   const query = tab === 'pending' ? proposals : tab === 'unverified' ? unverified : outdated;
+
+  const includesRetirement =
+    tab === 'pending' && proposals.data?.some((item) => selected.includes(item.id) && isRetirement(item));
+  const retirementImpact = en
+    ? 'Permanent retirement cancels all current plans for the device and releases its reservations. IPs and services stay unchanged.'
+    : '批准后设备永久退役，取消该机当前所有季度计划并释放预留。IP 和服务保持不变。';
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['pending'] });
@@ -183,6 +193,7 @@ function Pending({
               <Button
                 variant="outline"
                 disabled={busy || !selected.length}
+                aria-describedby={includesRetirement ? 'batch-retirement' : undefined}
                 onClick={async () => {
                   const result = await action('/api/changes/batch', { ids: selected, action: 'approve' });
                   if (result) setSelected([]);
@@ -222,6 +233,11 @@ function Pending({
           )}
         </div>
       </div>
+      {includesRetirement && (
+        <p className="error" role="status" id="batch-retirement">
+          {en ? 'Selection includes retirement. ' : '所选项包含整机退役。'}{retirementImpact}
+        </p>
+      )}
       <Dialog.Root open={confirmReject} onOpenChange={setConfirmReject}>
         <Dialog.Portal>
           <Dialog.Overlay className="modal-backdrop" />
@@ -322,8 +338,8 @@ function Pending({
                         {' · '}{en ? 'Check the unit and compatibility before approving.' : '批准前请人工核对实物与兼容性。'}
                       </p>
                     )}
-                    {fields.action === 'move_parts' && fields.object_type === 'host' && (
-                      <p className="error">{en ? 'Permanent retirement. IPs and services stay unchanged.' : '批准后设备永久退役，IP 和服务保持不变。'}</p>
+                    {isRetirement(item) && (
+                      <p className="error" id={'retirement-' + item.id}>{retirementImpact}</p>
                     )}
                     {fields.action === 'save_part' && fields.base_object?.quantity > 1 && (
                       <p className="muted">{en ? 'Purchase changes affect all units' : '采购信息变更会影响整套配件'} · {fields.base_object.purchase_id} × {fields.base_object.quantity}</p>
@@ -389,6 +405,7 @@ function Pending({
                     <div className="controls">
                       <Button
                         disabled={busy}
+                        aria-describedby={isRetirement(item) ? 'retirement-' + item.id : undefined}
                         onClick={() => void action('/api/changes/' + encodeURIComponent(item.id) + '/approve')}
                       >
                         {en ? 'Approve' : '批准'}

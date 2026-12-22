@@ -415,3 +415,157 @@ func TestPlanRejectsInvalidChanges(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanRestoreReservationHistory(t *testing.T) {
+	for _, kind := range []string{"catalog", "full"} {
+		t.Run(kind, func(t *testing.T) {
+			b := hardware(t)
+			s := backup.Service{DB: b.Store.DB}
+			id := b.plan(demand(oldHost, "memory", 2))
+			p := b.kit("memory", 2)[1]
+			p.Data.Specs = map[string]string{"capacity_gb": "32"}
+			raw, _ := json.Marshal(catalog.PartChange{Part: p.Data})
+			if _, err := b.SavePart(b.ctx, b.user, p.ID, p.Rev, raw, "核对容量", "web", false); err != nil {
+				t.Fatal(err)
+			}
+			roundTrip := func(want string) backup.File {
+				t.Helper()
+				before := b.quarter()
+				f := monitorBackup(t, b, kind)
+				if err := s.Restore(b.ctx, f); err != nil || !reflect.DeepEqual(before, b.quarter()) || before.Totals["CNY"] != want {
+					t.Fatal("正常恢复", err, b.quarter())
+				}
+				return f
+			}
+			reject := func(f backup.File) {
+				t.Helper()
+				before := monitorBackup(t, b, kind)
+				if err := s.Restore(b.ctx, f); err == nil {
+					t.Fatal("异常预留应拒绝恢复")
+				}
+				if !reflect.DeepEqual(before.Tables, monitorBackup(t, b, kind).Tables) {
+					t.Fatal("拒绝恢复后原库有变化")
+				}
+			}
+			b.plan(reserve(id, oldHost, b.read(p)))
+			// 闲置移库不释放，也不应因实物版本递增误报冲突。
+			b.submit(nil, "", removePart(b.read(p), "idle", "柜二"))
+			f := roundTrip("350.00")
+			f.Tables["part_reservations"] = nil
+			reject(f)
+			f = monitorBackup(t, b, kind)
+			for _, row := range f.Tables["parts"] {
+				if row["id"] == p.ID {
+					d := b.read(p).Data
+					d.Specs["capacity_gb"] = "8"
+					data, _ := json.Marshal(d)
+					row["data_json"] = string(data)
+				}
+			}
+			reject(f)
+			// 早期审计没有确认快照，须按套装成员自己的修改版本读取当时规格。
+			f = monitorBackup(t, b, kind)
+			for _, row := range f.Tables["changes"] {
+				if row["action"] == "change_plan" {
+					row["base_object_json"] = nil
+				}
+			}
+			if err := s.Restore(b.ctx, f); err != nil {
+				t.Fatal(err)
+			}
+			b.submit(nil, "", removePart(b.read(p), "repair", "返厂"))
+			b.submit(nil, "", removePart(b.read(p), "idle", "柜二"))
+			f = roundTrip("700.00")
+			f.Tables["part_reservations"][0]["state"] = "active"
+			reject(f)
+			req := reserve(id, oldHost, b.read(p))
+			req.Rev = b.quarter().Plans[0].Rev
+			b.plan(req)
+			f = roundTrip("350.00")
+			// 新预留生效后也不能对调新旧两行。
+			for _, row := range f.Tables["part_reservations"] {
+				if row["state"] == "released" {
+					row["state"] = "active"
+				} else {
+					row["state"] = "released"
+				}
+			}
+			reject(f)
+			b.submit(nil, "", install(b.read(p), oldHost, "A1"))
+			f = roundTrip("350.00")
+			for _, row := range f.Tables["part_reservations"] {
+				if row["state"] == "fulfilled" {
+					row["state"] = "released"
+				}
+			}
+			reject(f)
+			b.submit(nil, "", removePart(b.read(p), "idle", "柜二"))
+			roundTrip("700.00")
+		})
+	}
+}
+
+func TestPlanRetireApprovalUsesCurrentPlans(t *testing.T) {
+	b := hardware(t)
+	agent := auth.Principal{Level: auth.Propose, KeyID: "planner", KeyName: "demo"}
+	result, err := b.MoveParts(b.ctx, agent, b.batch(oldHost), "退役", "mcp", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := b.plan(demand(oldHost, "memory", 2))
+	p := b.kit("memory", 1)[0]
+	b.plan(reserve(id, oldHost, p))
+	if b.quarter().Totals["CNY"] != "350.00" {
+		t.Fatal("未形成预留")
+	}
+	if _, err = b.Review(b.ctx, b.user, result.(map[string]string)["id"], true); err != nil {
+		t.Fatal(err)
+	}
+	l := b.quarter()
+	h, err := b.Store.Get(b.ctx, oldHost)
+	if err != nil || h.RetiredAt == "" || !l.Plans[0].Cancelled || len(l.Totals) != 0 || len(l.Spares) != 1 || l.Spares[0].ID != p.ID {
+		t.Fatal(err, h, l)
+	}
+	if err = backup.Validate(b.ctx, monitorBackup(t, b, "catalog")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 仅计划变化不要求重提，但退役申请中明确核对过的设备和装机件必须仍是提交时的版本。
+func TestPlanRetireApprovalRejectsStaleHardware(t *testing.T) {
+	for _, changed := range []string{"设备", "装机件"} {
+		t.Run(changed, func(t *testing.T) {
+			b := hardware(t)
+			p := b.kit("ssd", 1)[0]
+			b.submit(nil, "", install(p, oldHost, "M.2"))
+			p = b.read(p)
+			agent := auth.Principal{Level: auth.Propose, KeyID: "planner", KeyName: "demo"}
+			batch := b.batch(oldHost, removePart(p, "idle", "柜一"))
+			result, err := b.MoveParts(b.ctx, agent, batch, "工作站退役", "mcp", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan := demand(oldHost, "memory", 2)
+			plan.HostRev = p.HostRev
+			req := reserve(b.plan(plan), oldHost, b.kit("memory", 1)[0])
+			req.HostRev = p.HostRev
+			b.plan(req)
+			if changed == "设备" {
+				name := "工作站改名"
+				_, err = b.Update(b.ctx, b.user, oldHost, p.HostRev, catalog.Patch{Name: &name}, "盘点", "web")
+			} else {
+				p.Data.Serial = "DEMO-001"
+				raw, _ := json.Marshal(catalog.PartChange{Part: p.Data})
+				_, err = b.SavePart(b.ctx, b.user, p.ID, p.Rev, raw, "补录序号", "web", false)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := b.quarter()
+			_, err = b.Review(b.ctx, b.user, result.(map[string]string)["id"], true)
+			if !errors.Is(err, catalog.ErrConflict) || !reflect.DeepEqual(before, b.quarter()) {
+				t.Fatal("过期退役申请应保留计划和库存", err)
+			}
+		})
+	}
+}

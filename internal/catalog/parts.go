@@ -186,6 +186,12 @@ func decodePartJSON(raw []byte, dest any) error {
 	return nil
 }
 
+// 预留期间允许修改存放位置和保修信息，但不能替换已确认的实物或规格。
+func (d PartData) sameHardware(other PartData) bool {
+	return d.Category == other.Category && d.Model == other.Model && d.Brand == other.Brand &&
+		d.Serial == other.Serial && maps.Equal(d.Specs, other.Specs)
+}
+
 func (p *Part) validate() error {
 	if !partPattern.MatchString(p.ID) || p.PurchaseID != purchaseFor(p.ID) || p.Quantity < 1 || p.Quantity > 99 {
 		return ErrInvalid
@@ -477,7 +483,7 @@ func applyPart(ctx context.Context, tx *sql.Tx, id string, rev int64, raw []byte
 	}
 	before := item
 	if item.ReservedFor != "" {
-		if change.Part.State == "idle" && (change.Part.Category != item.Data.Category || change.Part.Model != item.Data.Model || change.Part.Brand != item.Data.Brand || change.Part.Serial != item.Data.Serial || !maps.Equal(change.Part.Specs, item.Data.Specs)) {
+		if change.Part.State == "idle" && !change.Part.sameHardware(item.Data) {
 			return item, change, invalidField("part", "修改预留件规格前请先取消预留", "")
 		}
 		if change.Part.State != "idle" {

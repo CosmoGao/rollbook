@@ -742,6 +742,11 @@ func (s Service) Review(ctx context.Context, p auth.Principal, changeID string, 
 			if err = applyPlan(ctx, tx, c, reason); err != nil {
 				return Object{}, err
 			}
+			if c.Action == "reserve" {
+				if err = recordReservationBase(ctx, tx, changeID, c); err != nil {
+					return Object{}, err
+				}
+			}
 			o = Object{ID: id, Type: "plan", Rev: rev + 1}
 		case "move_parts":
 			var batch MoveBatch

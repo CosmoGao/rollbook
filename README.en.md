@@ -28,6 +28,8 @@ Open **Assets → Quarterly plans** and choose a reference date. The 90-day warr
 
 For a 64 GB to 128 GB upgrade, set a target of four modules, select the two installed 32 GB units to retain and enter CNY 350 per new module. The initial estimate is CNY 700. Filter spares by `32 GB`, check compatibility and reserve one to bring the estimate down to CNY 350. Releasing it restores CNY 700. Installing it on the target device fulfills the reservation. Repair or retirement releases it. Check the calculation details for unit IDs and history.
 
+Returning a repaired part to stock requires a new reservation. Approving device retirement once cancels all its current plans and releases their reservations, including those added after the request. Catalog and full restores check reservations against confirmed specifications and movement history before replacing any live data.
+
 Group demand by device, category and quarter. A monitor has its own plan. Use a target of zero for retirement without replacement. Leave unknown prices blank. Totals are separate per currency and exclude historical payments. Use MCP `list_plans` and `change_plan` or `rollbook plans --category memory --q 32GB` and `rollbook change-plan @request.json`. API key reservations require web approval. See the [examples](skills/rollbook/SKILL.md#季度更新清单).
 
 Migrations `019_parts.sql`, `020_part_moves.sql`, `021_monitors.sql` and `022_hardware_plans.sql` are forward-only. Stop the service and snapshot the data and backup volumes before upgrading. Catalog and full YAML backups preserve purchases, units, movement history, device retirements, monitor records, quarterly plans and reservations. Restoring a legacy backup clears data in tables absent from that backup.

@@ -86,11 +86,6 @@ func ValidatePlans(ctx context.Context, tx *sql.Tx) error {
  OR (r.state<>'released' AND (p.cancelled OR p.category IS NOT (a.data_json->>'category')
  OR (r.state='active' AND a.data_json->>'state' IS NOT 'idle')
  OR (r.state IN ('kept','fulfilled') AND (m.removed_at IS NOT NULL OR a.data_json->>'state' IS NOT 'installed'))))
- UNION ALL SELECT 1 FROM part_reservations r WHERE r.state IN ('active','fulfilled') AND (
-  SELECT c.diff_json->>'action'='reserve' AND (c.actor_type='user' OR (c.reviewed_by<>'' AND c.reviewed_at<>''))
-  FROM changes c WHERE c.object_id=r.plan_id AND c.action='change_plan' AND c.state='已生效'
-  AND c.diff_json->>'part_id'=r.part_id ORDER BY c.base_rev DESC LIMIT 1
- ) IS NOT 1
  UNION ALL SELECT 1 FROM part_reservations r WHERE r.state='kept' AND NOT EXISTS(
   SELECT 1 FROM json_each((SELECT c.diff_json FROM changes c WHERE c.object_id=r.plan_id
    AND c.action='change_plan' AND c.state='已生效' AND c.diff_json->>'action'='save'
@@ -105,7 +100,7 @@ func ValidatePlans(ctx context.Context, tx *sql.Tx) error {
 	if bad {
 		return ErrInvalid
 	}
-	return nil
+	return validateReservations(ctx, tx)
 }
 
 // 允许有冲突的提议随备份往返，真正审批时在写事务里重新校验每件实物。
