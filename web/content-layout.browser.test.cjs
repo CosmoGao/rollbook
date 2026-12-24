@@ -29,24 +29,110 @@ async function checkColumn(page, selectors) {
   }
 }
 
+async function seedAssets(page, base, headers) {
+  const name = 'EdgeNode'.repeat(10);
+  for (const object of [
+    { id: 'location:lab', type: 'location', name: 'SiteNorth'.repeat(8), fields: { kind: '站点' } },
+    {
+      id: 'host:router',
+      type: 'host',
+      name,
+      fields: { kind: '网络设备', location_id: 'location:lab', model: 'AX6000'.repeat(12) },
+    },
+  ]) {
+    const res = await page.request.post(base + '/api/assets', {
+      headers,
+      data: { base_rev: 0, reason: '布局回归', object },
+    });
+    assert.equal(res.status(), 200, await res.text());
+  }
+  return name;
+}
+
+test('资产卡片和 Agent 指南保留读屏内容，主栏到底后整页不能继续滚动', () =>
+  withService(process.env.ROLLBOOK_LAYOUT_SHOTS, async ({ page, base, headers, button, shot }) => {
+    await seedAssets(page, base, headers);
+    await page.goto(base + '/healthz');
+    await page.evaluate(() => localStorage.setItem('rollbook.language', 'zh-CN'));
+    for (const [route, width, height] of [
+      ['/assets/hosts', 320, 225], ['/assets/hosts', 320, 640],
+      ['/agent', 390, 844], ['/agent', 1440, 900],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(base + route);
+      if (route === '/agent') {
+        await page.locator('.agent-tab-panel').waitFor();
+        assert.equal(await page.locator('.agent-guide').getByRole('status').count(), 1);
+      } else {
+        await button('列表').press('Enter');
+        await page.locator('tr.card').first().waitFor();
+        assert.ok(await page.getByRole('columnheader').count() > 0);
+      }
+      const scroll = await page.locator('main.content').evaluate((main) => {
+        main.scrollTop = main.scrollHeight;
+        // 直接尝试滚动外层，避免依赖滚轮事件的异步合成时机。
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        return {
+          scrolled: main.scrollTop > 0,
+          outer: window.scrollY,
+          header: document.querySelector('header.topbar').getBoundingClientRect().top,
+          sidebar: document.querySelector('.sidebar').getBoundingClientRect().top,
+        };
+      });
+      const key = route.slice(1).replace('/', '-') + '-' + width + 'x' + height;
+      await shot(key);
+      assert.deepEqual(scroll, { scrolled: true, outer: 0, header: 0, sidebar: 0 }, key);
+    }
+  }));
+
+test('平板和矮视口的资产页按 End 后末项标签和键盘焦点完整可见', () =>
+  withService(process.env.ROLLBOOK_LAYOUT_SHOTS, async ({ page, base, shot }) => {
+    await page.goto(base + '/healthz');
+    for (const [lang, width, height, theme] of [
+      ['en', 768, 1024, 'light'], ['en', 768, 1024, 'dark'],
+      ['zh-CN', 320, 225, 'light'], ['zh-CN', 320, 225, 'dark'],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(({ lang, theme }) => {
+        localStorage.setItem('rollbook.language', lang);
+        localStorage.setItem('rollbook.theme', theme);
+      }, { lang, theme });
+      await page.goto(base + '/assets/hosts');
+      await page.locator('.asset-type-bar .tab-count').nth(3).waitFor();
+      await page.getByRole('tab', { selected: true }).press('End');
+      await page.locator('.parts-list').waitFor();
+      const tab = page.getByRole('tab', { name: lang === 'en' ? 'Hardware parts' : '硬件配件', selected: true });
+      const key = 'asset-end-' + width + 'x' + height + '-' + theme;
+      await shot(key);
+      const visibility = await tab.evaluate((el) => {
+        const tabs = el.closest('[role=tablist]');
+        const area = tabs.getBoundingClientRect();
+        const main = el.closest('main').getBoundingClientRect();
+        const button = el.getBoundingClientRect();
+        const label = el.querySelector('span').getBoundingClientRect();
+        const css = getComputedStyle(el);
+        const focusExtent = parseFloat(css.outlineWidth) + parseFloat(css.outlineOffset);
+        const select = document.querySelector('.asset-type-select').getBoundingClientRect();
+        return {
+          focused: el.matches(':focus-visible') && focusExtent > 0,
+          labelFits: label.left >= area.left && label.right <= area.right,
+          inView: button.top - focusExtent >= main.top && button.bottom + focusExtent <= main.bottom,
+          outlineFits: getComputedStyle(tabs).overflow === 'visible' || (
+            button.left - focusExtent >= area.left && button.right + focusExtent <= area.right
+            && button.top - focusExtent >= area.top && button.bottom + focusExtent <= area.bottom
+          ),
+          clearOfSelect: button.right + focusExtent <= select.left || button.bottom + focusExtent <= select.top,
+        };
+      });
+      assert.deepEqual(visibility, {
+        focused: true, labelFits: true, inView: true, outlineFits: true, clearOfSelect: true,
+      }, key);
+    }
+  }));
+
 test('宽屏资产、待处理、审计与搜索共用内容边界，窄屏长名称不溢出', () =>
   withService(process.env.ROLLBOOK_LAYOUT_SHOTS, async ({ page, base, headers, button, shot }) => {
-    const name = 'EdgeNode'.repeat(10);
-    for (const object of [
-      { id: 'location:lab', type: 'location', name: 'SiteNorth'.repeat(8), fields: { kind: '站点' } },
-      {
-        id: 'host:router',
-        type: 'host',
-        name,
-        fields: { kind: '网络设备', location_id: 'location:lab', model: 'AX6000'.repeat(12) },
-      },
-    ]) {
-      const res = await page.request.post(base + '/api/assets', {
-        headers,
-        data: { base_rev: 0, reason: '布局回归', object },
-      });
-      assert.equal(res.status(), 200, await res.text());
-    }
+    const name = await seedAssets(page, base, headers);
     await page.goto(base + '/healthz');
     for (const [theme, lang] of [['light', 'zh-CN'], ['dark', 'en']]) {
       await page.evaluate(({ theme, lang }) => {

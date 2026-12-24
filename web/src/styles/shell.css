@@ -518,6 +518,8 @@
 
   /* 主内容区 */
   .content {
+    /* 让绝对定位的读屏提示和卡片表头留在主滚动区内，避免撑高整个文档。 */
+    position: relative;
     height: 100%;
     width: 100%;
     min-width: 0;
