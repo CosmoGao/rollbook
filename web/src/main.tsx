@@ -978,7 +978,9 @@ function App() {
               </kbd>
             </button>
           </header>
-          <main id="content" className="content" tabIndex={-1} />
+          <main id="content" className="content" tabIndex={-1}>
+            <div id="view-root" className="content-inner" />
+          </main>
         </div>
       </div>
 

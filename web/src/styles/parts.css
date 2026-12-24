@@ -96,10 +96,6 @@
     line-height: var(--line-height-body);
   }
   @media (max-width: 767px) {
-    .asset-type-bar .catalog-tabs {
-      flex-wrap: wrap;
-      gap: 0 var(--space-3);
-    }
     .parts-filter {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -119,9 +115,6 @@
     }
   }
   /* 视口很矮时允许外层滚动，保留可聚焦字段和操作区的最小高度。 */
-  .part-dialog .asset-form {
-    min-height: 12rem;
-  }
   .part-dialog .parts-detail {
     min-height: 7rem;
   }

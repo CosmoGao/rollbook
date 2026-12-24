@@ -481,6 +481,7 @@
   .kv {
     display: grid;
     grid-template-columns: 160px minmax(0, 1fr);
+    align-items: baseline;
     gap: 12px;
     font-size: var(--font-size-body);
     line-height: var(--line-height-body);
@@ -492,12 +493,12 @@
     border-bottom: 0;
   }
 
-  .kv span:first-child {
+  .kv > span:first-child {
     color: var(--color-text-muted);
     font-weight: var(--font-weight-label);
   }
 
-  .kv span:last-child {
+  .kv > span:last-child {
     overflow-wrap: anywhere;
   }
 
@@ -718,6 +719,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
+    overflow-wrap: anywhere;
     min-height: var(--control-h);
     cursor: pointer;
   }
@@ -899,22 +901,17 @@
      ========================================================= */
   .catalog-tabs {
     display: flex;
-    gap: 20px;
+    flex-wrap: wrap;
+    gap: var(--space-2) 20px;
     border-bottom: var(--border-width) solid var(--color-border);
-    overflow-x: auto;
-    white-space: nowrap;
     margin: 0 0 16px;
-    scrollbar-width: none;
-  }
-
-  .catalog-tabs::-webkit-scrollbar {
-    display: none;
   }
 
   .catalog-tabs button {
     display: inline-flex;
     align-items: center;
     gap: 7px;
+    scroll-margin: calc(var(--focus-width) + var(--focus-offset));
     min-height: var(--control-h);
     border: 0;
     border-bottom: 2px solid transparent;
@@ -984,6 +981,7 @@
     padding: 10px 12px;
     border-bottom: var(--border-width) solid var(--color-border);
     vertical-align: middle;
+    overflow-wrap: anywhere;
     font-size: var(--font-size-body);
     line-height: var(--line-height-body);
   }
@@ -1707,6 +1705,21 @@
   }
 
   @media (max-width: 767px) {
+    .page-heading {
+      flex-wrap: wrap;
+    }
+
+    .catalog-tabs {
+      column-gap: var(--space-3);
+    }
+
+    .catalog-tabs button {
+      min-height: var(--control-h-touch);
+      font-size: var(--font-size-mobile);
+      line-height: var(--line-height-mobile);
+      white-space: normal;
+    }
+
     .ui-button,
     button.primary,
     .ghost,
@@ -1844,6 +1857,8 @@
     .kv {
       grid-template-columns: minmax(0, 1fr);
       gap: 4px;
+      font-size: var(--font-size-mobile);
+      line-height: var(--line-height-mobile);
     }
 
     .row {
