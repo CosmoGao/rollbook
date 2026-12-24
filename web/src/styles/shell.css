@@ -528,10 +528,10 @@
     scrollbar-gutter: stable;
   }
 
-  .content > * {
+  /* 滚动留在 main，整页共用一列，避免子区块的 margin 或 max-width 覆盖居中规则。 */
+  .content-inner {
     max-width: var(--content-max);
-    margin-left: auto;
-    margin-right: auto;
+    margin-inline: auto;
     min-width: 0;
   }
 

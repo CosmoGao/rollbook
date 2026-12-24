@@ -21,7 +21,7 @@ import { unmountBrowse } from './Browse';
 import { t, enumLabel, language } from './catalog-i18n';
 import { fieldLabel } from './lib/field-labels';
 
-const root = document.getElementById('content')!;
+const root = document.getElementById('view-root')!;
 const types: Record<string, string> = {
   location: '站点',
   uplink: '网络接入',

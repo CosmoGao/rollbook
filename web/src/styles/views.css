@@ -125,6 +125,7 @@
     padding: 14px 16px;
     min-width: 0;
     background: var(--color-surface);
+    overflow-wrap: anywhere;
     display: grid;
     gap: 6px;
     transition: background-color var(--duration-fast), border-color var(--duration-fast);
@@ -137,6 +138,7 @@
 
   .overview-site-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
@@ -556,6 +558,7 @@
 
   .detail-hero {
     margin-bottom: 16px;
+    overflow-wrap: anywhere;
   }
 
   .detail-header-bar {
@@ -627,6 +630,7 @@
 
   .detail-first-screen {
     margin-bottom: 18px;
+    overflow-wrap: anywhere;
   }
 
   .detail-first-screen .section {
@@ -823,7 +827,8 @@
     overflow: hidden;
     max-height: calc(100dvh - 150px);
     padding: 0;
-    min-height: 0;
+    /* 矮视口允许外层弹窗滚动，给字段和操作栏保留可操作的高度。 */
+    min-height: 12rem;
   }
 
   .asset-form-fields {
@@ -1827,10 +1832,6 @@
   }
 
   /* 个人设置与偏好 */
-  .content > .personal-settings {
-    max-width: var(--content-max);
-  }
-
   .personal-settings > * {
     max-width: var(--form-max);
   }
@@ -2004,7 +2005,8 @@
       gap: 10px;
     }
 
-    .filter-fields {
+    .filter-fields,
+    .filter-bar {
       width: 100%;
       display: grid;
       grid-template-columns: minmax(0, 1fr);

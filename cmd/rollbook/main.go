@@ -360,8 +360,9 @@ func handler(engines ...httpapi.Engine) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		// 设备页与静态资源共用 assets 前缀，直接打开或刷新时交由前端路由处理。
-		if path == "" || path == "assets/hosts" {
+		// 资产页与静态资源共用 assets 前缀，只有已注册的页面路径交给前端路由。
+		switch path {
+		case "", "assets/sites", "assets/hosts", "assets/services", "assets/networks":
 			path = "index.html"
 		}
 		data, err := web.Files.ReadFile("dist/" + path)
