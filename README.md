@@ -2,6 +2,16 @@
 
 Rollbook 是面向家庭与小企业的自建服务和资产清册。请只在可信内网运行。英文说明见 [README.en.md](README.en.md)，版本变化见 [CHANGELOG.md](CHANGELOG.md)，发版检查见 [docs/releasing.md](docs/releasing.md)。
 
+## v0.16.1 页面布局与资产页刷新修复
+
+**待打 tag。** 详见[发布说明](docs/release-notes-v0.16.1.md)。发布不会自动升级现有实例。
+
+- 宽屏下各页主栏居中，详情页的基本字段和变更记录与其他区块左右对齐。
+- 窄屏下长名称换行，页签与筛选栏自动重排。主栏滚到底时顶栏与侧栏保持固定，页签焦点框完整可见。窗口较矮时也能用 Tab 到达编辑弹窗的保存和取消按钮。
+- 站点、服务、网段列表现在和设备与主机列表一样，可以直接打开或刷新。未知静态资源仍返回 404。
+
+相对 `v0.16.0` 无新增数据库迁移，REST、MCP、CLI 协议、权限、认证流程与密钥方案不变。升级前仍须停服冷备，详见[升级和回退](#升级和回退)。
+
 ## v0.16.0 硬件管理
 
 本版支持从单件采购追溯到装机和退役，也可在换机前核算可复用库存和采购缺口。版本状态见[发布说明](docs/release-notes-v0.16.0.md)。从 `v0.15.0` 升级涉及四个不可逆迁移，请先阅读[升级和回退](#升级和回退)。
@@ -92,7 +102,7 @@ Rollbook 是面向家庭与小企业的自建服务和资产清册。请只在�
 
 本版已正式发布：[v0.11.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.11.0)。发布镜像和 CLI 不会自动更新现有实例。
 
-HEADER 桌面 `form.top-search`、窄屏 `form.mobile-search` 和 `header.topbar label.theme-control` 由组合控件绘制单层边框与贴合边界的焦点反馈，内部输入、按钮和 select 不再出现完整重复边框或偏移焦点环；Ctrl/⌘+K、搜索提交和主题选择与浏览器持久化保持原有行为。准确控件与截图见 [HEADER 控件验证记录](docs/HEADER-CONTROLS-VERIFICATION.md)。
+`v0.11.0` 修复了当时顶栏搜索和主题控件的重复边框与焦点环偏移，保留 Ctrl/⌘+K、搜索提交和主题偏好保存。历史截图见 [HEADER 控件验证记录](docs/HEADER-CONTROLS-VERIFICATION.md)，当前入口见[网页使用](#网页使用)。
 
 系统认证设置（本地登录、LDAP、OIDC、飞书、账号与绑定、认证审计六组）支持分组深链、刷新与历史导航，现已与「备份与恢复」统一收拢于系统「设置」（`/settings`，可用 `?section=ldap|oidc|feishu|accounts|audit|backup` 直达）；「个人设置」（`/settings/personal`）保持独立。切换分组或离开页面有未保存草稿保护，按身份源独立保存反馈。页面凭据只写不读；任一同源环境变量或 `_FILE` 存在时，启动环境接管整个身份源并使页面配置只读，移除后须重启才能切源。连通测试不等于真实外部身份试登录；关闭本地登录前须按[外部身份登录说明](docs/external-auth.md)核对真实试登录与本机恢复通道。真实 LDAP、OIDC、飞书 IdP 尚未联调；所有已登录网页用户仍有完整管理权，没有新增全站 RBAC 或群组映射。
 
@@ -116,7 +126,7 @@ HEADER 桌面 `form.top-search`、窄屏 `form.mobile-search` 和 `header.topbar
 
 桌面与窄屏共用右上角头像账号入口；个人设置按会话能力显示本地改密或上游密码指引，并提供退出当前会话和退出所有设备；系统设置保留备份恢复。退出操作只撤销清册浏览器会话，不退出上游 SSO 或撤销 API Key。
 
-全局搜索使用单层组合控件边框与统一焦点环，输入、清空与提交均可用键盘操作；搜索结果和接口行为不变。主题可在登录页与顶栏单击选择浅色、深色或跟随系统并即时生效。资产维护的站点位置使用卡片导航，正文打开详情、独立按钮展开下级；拓扑站点卡片接收卡片内滚轮，主内容使用贴近视口右缘的原生滚动条。
+全局搜索使用单层组合控件边框与统一焦点环，输入、清空与提交均可用键盘操作，搜索结果和接口行为不变。登录页和右上角头像菜单可选择浅色、深色或跟随系统，顶栏按钮可快速切换浅色和深色。资产维护的站点位置使用卡片导航，正文打开详情、独立按钮展开下级。拓扑站点卡片接收卡片内滚轮，主内容使用贴近视口右缘的原生滚动条。
 
 ## 前端规范
 
@@ -173,9 +183,11 @@ CLI 使用与服务端相同的 REST API。首次运行 `rollbook login`，依�
 
 ## 安装与版本
 
-硬件命令需要配套的 `v0.16.0` CLI 和服务端。正式 tag 同时发布 GHCR 多架构镜像和 CLI。[v0.16.0 正式 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.0) 提供 Linux、macOS 和 Windows 的 amd64 与 arm64 归档、`install.sh` 和 `SHA256SUMS`。下载后按[发布说明](docs/release-notes-v0.16.0.md#cli-与安装脚本)核对校验和。
+硬件命令需要配套的 `v0.16.0+` CLI 和服务端。**[v0.16.1 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.1) 链接和下方安装示例在正式发布后生效。** 发布前请使用[已核验的 v0.16.0](docs/release-notes-v0.16.0.md#cli-与安装脚本)。
 
-Linux 和 macOS 用户可运行 `ROLLBOOK_VERSION=v0.16.0 sh install.sh`，默认安装到 `~/.local/bin`，可用 `ROLLBOOK_INSTALL_DIR` 调整目录。脚本只接受版本号。Windows 用户请解压对应的归档。安装 CLI 只替换本机二进制，不更改数据库。`rollbook version`、网页登录页、登录后的页脚、`GET /api/version` 与 MCP `initialize.serverInfo` 使用同一构建版本。网页中 tag 显示版本号，main 显示版本号和短提交号。
+正式 tag 同时发布 GHCR 多架构镜像和 CLI。Release 提供 Linux、macOS 和 Windows 的 amd64 与 arm64 归档、`install.sh` 和 `SHA256SUMS`。按[发布说明](docs/release-notes-v0.16.1.md#cli-与安装脚本)核对所下载文件的校验和。
+
+Linux 和 macOS 用户可运行 `ROLLBOOK_VERSION=v0.16.1 sh install.sh`，默认安装到 `~/.local/bin`，可用 `ROLLBOOK_INSTALL_DIR` 调整目录。安装脚本只接受版本号，不要附加容器镜像摘要。Windows 用户请解压对应的归档。安装 CLI 只替换本机二进制，不更改数据库。`rollbook version`、网页登录页、登录后的页脚、`GET /api/version` 与 MCP `initialize.serverInfo` 使用同一构建版本。网页中 tag 显示版本号，main 显示版本号和短提交号。
 
 YAML 备份当前使用 `schema_version: 1`。导入仅接受程序支持的 schema 版本；新版若提高 schema 版本，会先提供升级路径，不承诺新版 YAML 能由旧程序导入。数据库在启动时执行向前迁移；不承诺降级读取已迁移数据库，升级前须保留完整文件级快照。完整回退流程见下文“升级和回退”。
 
@@ -278,7 +290,10 @@ docker compose exec rollbook rollbook bootstrap-user owner
 
 ### 升级和回退
 
-从 `v0.15.0` 到 `v0.16.0`，SQLite 数据库版本由 `018` 升至 `022`。首次启动依次执行四个不可逆的前向迁移，分别是 `019_parts.sql`、`020_part_moves.sql`、`021_monitors.sql`（重建 `hosts`，提交前执行 `PRAGMA foreign_key_check`）和 `022_hardware_plans.sql`。**禁止用 `v0.15.0` 或更早镜像打开已迁移至 `022` 的数据库，也不要让新旧版本共用同一库。**
+- **`v0.16.0 → v0.16.1`** 无新增数据库迁移，SQLite 数据库版本保持 `022`。仍须按下文停服冷备并演练恢复。
+- **`v0.15.0 → v0.16.x`** 首次启动依次执行四个不可逆的前向迁移（`018 → 022`），分别是 `019_parts.sql`、`020_part_moves.sql`、`021_monitors.sql`（重建 `hosts`，提交前执行 `PRAGMA foreign_key_check`）和 `022_hardware_plans.sql`。从更早版本升级时还会先补齐缺失的迁移。
+
+**禁止用 `v0.15.0` 或更早镜像打开已迁移至 `022` 的数据库，也不要让新旧版本共用同一库。**
 
 先核验正式发布的镜像和摘要，再安排升级窗口。**升级前停服并做文件级冷快照。** 停止所有写入，完整保存 `/data`（SQLite 主库和现存的 `-wal`、`-shm` 文件）及独立 `/backups`。以下命令在仓库上级目录创建私有目录，分别归档两个卷并生成文件清单。执行后服务保持停止。
 
@@ -295,14 +310,19 @@ printf '%s\n' "$snapshot"
 ```
 
 1. 复核清单。将两卷归档、原 Compose 配置、`.env`、环境变量、`ROLLBOOK_AUTH_PEPPER` 或 `ROLLBOOK_AUTH_PEPPER_FILE` 指向的文件、密钥卷和身份源密钥材料成套加密保存。默认 Compose 使用 `secrets/auth_pepper`，不会自动转发身份源环境变量。`full` YAML 不含页面加密保存的身份源凭据，不能替代冷快照。
-2. 在隔离环境恢复副本，检查属主、权限和登录策略。用已核验的 `v0.16.0` 固定镜像在副本演练 `018 → 022`。迁移前后均应满足 `PRAGMA integrity_check` 返回 `ok`、`PRAGMA foreign_key_check` 无结果。恢复或迁移验证失败时停止升级。
+2. 在隔离环境恢复副本，检查属主、权限和登录策略。用已核验的目标固定镜像演练升级。从 `v0.16.0` 升级应保持 `022`，从 `v0.15.0` 升级须演练 `018 → 022`。演练前后均应满足 `PRAGMA integrity_check` 返回 `ok`、`PRAGMA foreign_key_check` 无结果。任一检查失败即停止升级。
 3. 验证通过后将 `.env` 中的 `ROLLBOOK_VERSION` 设为已核验的版本号和多架构镜像摘要（`vX.Y.Z@sha256:<digest>`），执行 `docker compose pull rollbook && docker compose up -d`。核对 `docker compose ps`、`/healthz`、`/api/version`、网页登录和存量资产。生产环境不用 `main`、`latest` 或 `sha-*`。推 tag 只发布镜像和 Release，不会自动部署。
 
-**回退至 `v0.15.0`** 时先停服并另存升级后的数据，快照之后的写入不会自动保留。成套恢复升级前 `/data` 和 `/backups` 冷快照、原配置和密钥，确认恢复的是 `018` 库且未混入新库文件。再启动上一正式固定镜像 `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`，复核健康、版本与登录。更早版本的迁移及回退说明见[更新记录](CHANGELOG.md)。
+**回退时先停服并另存升级后的数据。** 快照之后的写入不会自动保留。成套恢复升级前的 `/data` 和 `/backups` 冷快照、原配置与密钥，避免混入新库文件。按升级前的版本核对数据库，启动对应的官方固定镜像，再复核健康、版本、登录和存量资产。
+
+- 回退至 `v0.16.0`（`022`）使用 `ghcr.io/cosmogao/rollbook:v0.16.0@sha256:55388cc902970f6cde1fac6d486d0ab588222b94787793a2edc6252e6de98156`。
+- 回退至 `v0.15.0`（`018`）使用 `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`。
+
+更早版本的迁移及回退说明见[更新记录](CHANGELOG.md)。
 
 ## 备份与恢复
 
-**旧版 `catalog` 或 `full` YAML 缺少硬件表，覆盖恢复会清空后来新增的硬件数据。** 新版两种备份都保留采购、配件、装拆历史、整机退役记录、显示器、计划和预留。恢复前会核对预留审计、规格与流转记录。`catalog` 替换清册，`full` 还替换账号和 Key、清除目标库的页面身份源配置。`full` 不含页面加密保存的身份源凭据，文件中关闭了本地登录时会拒绝完整恢复。
+**`v0.15.0` 及更早版本的 `catalog` 或 `full` YAML 缺少硬件表，覆盖恢复会清空后来新增的硬件数据。** 从 `v0.16.0` 起，两种备份都保留采购、配件、装拆历史、整机退役记录、显示器、计划和预留。恢复前会核对预留审计、规格与流转记录。`catalog` 替换清册，`full` 还替换账号和 Key、清除目标库的页面身份源配置。`full` 不含页面加密保存的身份源凭据，文件中关闭了本地登录时会拒绝完整恢复。
 
 服务启动时及每 24 小时在 `ROLLBOOK_BACKUP_DIR` 指定目录原子写入带唯一时间戳的日备份（0600）；未设置时使用数据库目录。首次启动及每 7 天另写周备份。默认保留最近 7 份日备份、4 份周备份，仅轮转 `rollbook-daily-*` 和 `rollbook-weekly-*` 受管文件。`ROLLBOOK_BACKUP_INTERVAL` 与 `ROLLBOOK_BACKUP_WEEKLY_INTERVAL` 使用 Go duration 格式，例如 `1h`、`168h`；`ROLLBOOK_BACKUP_DAILY_KEEP` 与 `ROLLBOOK_BACKUP_WEEKLY_KEEP` 是正整数。周期或保留数无效时使用默认值。网页的「设置 → 备份与恢复」（`/settings?section=backup`）可列出受管文件的时间和大小、下载或选择一份提交恢复，也可上传 YAML。恢复预览列出每类对象的新增、修改、删除及将丢失的变更；审批时若数据已变化会返回冲突，需重新提交。恢复前必须成功保存当前库快照；批准后会清除所有会话，需重新登录。完整备份含密码与 key 的哈希，请按敏感文件管理。
 
