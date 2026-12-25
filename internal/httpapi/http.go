@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/CosmoGao/rollbook/internal/auth"
@@ -166,7 +167,19 @@ func adminPath(path string) bool {
 }
 func route(r *http.Request) (string, Args, bool) {
 	path := strings.Trim(r.URL.Path, "/")
-	s := strings.Split(path, "/")
+	// 先按原始分隔符切段，再逐段解码一次，保留对象 ID 中的斜杠和字面量 %2F。
+	s := strings.Split(strings.Trim(r.URL.EscapedPath(), "/"), "/")
+	for i, segment := range s {
+		decoded, err := url.PathUnescape(segment)
+		if err != nil {
+			return "", nil, false
+		}
+		s[i] = decoded
+		if strings.Contains(decoded, "/") {
+			// 段内的斜杠不能拼成固定路由。
+			path = ""
+		}
+	}
 	a := Args{}
 	if len(s) < 2 || s[0] != "api" {
 		return "", nil, false

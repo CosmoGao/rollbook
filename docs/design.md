@@ -144,12 +144,15 @@ CLI `import` 使用 Bearer key 提交整库导入提议并校验文件，真正�
 
 `rollbook unverified` 收齐待办 ID、类型和版本。范围仅含站点（`location.kind=站点`）、主机、服务，且尚未核实或上次核实早于 30 天前。不带 `after` 的网页 GET 仍按更新时间返回对象数组。带 `after=` 的首屏和 MCP `list_unverified({})` 返回 `{items, next_after, protocol, can_verify}`，按不可变 ID 升序取下一页。把非空 `next_after` 原样作为 `after`，直至空串。已完成的对象离开列表不影响下一页。运行中新增到游标之前的待办留到下次。
 
-`rollbook verify-evidence` 使用已配置的 Rollbook 连接，先检查所有页面的 `protocol=evidence-v1` 和 `can_verify=true`。不满足时在取证前停止。逐项读取 `GET /api/assets/{id}` 的最新 rev、名称、状态和关联字段，再取证并本地比对，符合才向专用接口提交 `{rev,evidence}`。服务端在同一事务中复查版本、范围、时效和事实，条件更新核实与修改元数据、递增 rev，并追加一条 `verify_evidence` 生效审计。相关对象及待确认提议保持原状。再次运行跳过已核实对象。保留原人工核实请求，人工入口拒绝混入 `evidence` 的请求。
+`rollbook verify-evidence` 使用已配置的 Rollbook 连接，先检查所有页面的 `protocol=evidence-v1` 和 `can_verify=true`。不满足时在取证前停止。逐项读取 `GET /api/assets/{id}` 的最新 rev、名称、状态和关联字段，再取证并本地比对，符合才向专用接口提交 `{rev,evidence}`。读取和提交时都将 ID 编码为单个路径段。例如 `location:region/hq` 写成 `location:region%2Fhq`，字面量 `%2F` 则写成 `%252F`。
+
+服务端在同一事务中复查版本、范围、时效和事实，条件更新核实与修改元数据、递增 rev，并追加一条 `verify_evidence` 生效审计。相关对象及待确认提议保持原状。再次运行跳过已核实对象。保留原人工核实请求，人工入口拒绝混入 `evidence` 的请求。
 
 ### 只读来源
 
 - 选用 `--inventory https://inventory.example.invalid/records` 对接已授权、按登记 ID 提供单条记录的清单 API。客户端只向指定端点发送 `GET /records?asset_id=service%3Ademo`，超时 5 秒，不跟随重定向。仅回环 IP 可用 HTTP。需要授权时从客户端环境变量 `ROLLBOOK_INVENTORY_TOKEN` 读取独立的只读 Bearer，清册 Key 只发给清册。
-- 用 `--snapshot observations.jsonl` 回放相同格式的独立清单导出，每行一个对象，登记 ID 唯一。每轮重读文件，重复 ID 留待核实。单条 HTTP 响应或文件行须小于 1 MiB。两个选项可同时使用，在线来源断连、未找到记录或服务异常时可用快照补足。已有在线观测的对象不会改用快照覆盖比对结果。来源拒绝授权直接单列。
+- 用 `--snapshot observations.jsonl` 回放相同格式的独立清单导出，每行一个对象，登记 ID 唯一。每轮重读文件，先识别登记 ID 再校验其余字段。同一 ID 的多条记录即使只有一条时间有效，也按 `invalid_snapshot` 保留待办。单条 HTTP 响应或文件行须小于 1 MiB。
+- 两个选项可同时使用。在线来源断连、未找到记录或服务异常时可用快照补足。收到 HTTP 200 后正文传输中断也算断连。完整收到的无效 JSON 记为 `invalid_evidence`，不使用快照、不请求连接协助。已有在线观测的对象不会改用快照覆盖比对结果。来源拒绝授权直接单列。
 - 下列三行分别展示一次 HTTP 成功响应的格式，也可构成一个快照。时间仅供说明，回放仍检查原采集时间。上游需已有独立登记映射，按清册规范枚举提供实际观测。禁止把清册导出当作来源，禁止刷新历史记录的时间来通过校验。
 
 ```jsonl

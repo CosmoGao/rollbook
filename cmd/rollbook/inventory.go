@@ -117,15 +117,18 @@ func (s *inventorySource) reload() error {
 			}
 			continue
 		}
-		var row inventoryRow
-		err = json.Unmarshal(line, &row)
-		if row.AssetID == "" {
+		// 先独立识别 ID。时间等字段解码失败也要计入查重，不依赖字段顺序。
+		var identity struct {
+			AssetID string `json:"asset_id"`
+		}
+		if json.Unmarshal(line, &identity) != nil || identity.AssetID == "" {
 			continue
 		}
-		if _, duplicate := rows[row.AssetID]; duplicate || err != nil {
-			rows[row.AssetID] = nil
+		var row inventoryRow
+		if _, duplicate := rows[identity.AssetID]; duplicate || json.Unmarshal(line, &row) != nil {
+			rows[identity.AssetID] = nil
 		} else {
-			rows[row.AssetID] = &row
+			rows[identity.AssetID] = &row
 		}
 	}
 	s.snapshot = rows
@@ -162,6 +165,16 @@ func (s inventorySource) observe(id string) (catalog.Evidence, string) {
 	return catalog.Evidence{}, reason
 }
 
+// 收到响应头后仍可能断流。只按传输错误判断断连，完整正文的解码错误另行处理。
+func inventoryTransportFailure(err error) string {
+	var op *net.OpError
+	if errors.As(err, &op) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return "unreachable"
+	}
+	return "source_error"
+}
+
 func (s inventorySource) fetch(id string) (inventoryRow, string) {
 	var row inventoryRow
 	target := *s.endpoint
@@ -177,11 +190,7 @@ func (s inventorySource) fetch(id string) (inventoryRow, string) {
 	}
 	res, err := s.client.Do(req)
 	if err != nil {
-		var op *net.OpError
-		if errors.As(err, &op) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.EOF) {
-			return row, "unreachable"
-		}
-		return row, "source_error"
+		return row, inventoryTransportFailure(err)
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
@@ -191,7 +200,10 @@ func (s inventorySource) fetch(id string) (inventoryRow, string) {
 		return row, "missing_evidence"
 	case 200:
 		data, err := io.ReadAll(io.LimitReader(res.Body, (1<<20)+1))
-		if err != nil || len(data) > 1<<20 || json.Unmarshal(data, &row) != nil {
+		if err != nil {
+			return row, inventoryTransportFailure(err)
+		}
+		if len(data) > 1<<20 || json.Unmarshal(data, &row) != nil {
 			return row, "invalid_evidence"
 		}
 		return row, ""

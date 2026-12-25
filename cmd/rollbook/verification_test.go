@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -20,15 +21,14 @@ import (
 	"github.com/CosmoGao/rollbook/internal/httpapi"
 )
 
-// 只连接两个回环测试服务。清单返回独立的观测记录，故意包含与清册不同的值。
-func TestEvidenceMixedRun(t *testing.T) {
+func evidenceFixture(t *testing.T) (httpapi.Engine, auth.Principal, map[auth.Level]string) {
+	t.Helper()
 	ctx := t.Context()
-	dir := t.TempDir()
-	d, err := db.Open(ctx, filepath.Join(dir, "test.db"))
+	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.Close()
+	t.Cleanup(func() { d.Close() })
 	a := auth.Service{DB: d, Pepper: make([]byte, 32)}
 	uid, err := a.BootstrapUser(ctx, "owner", "strong password 12345")
 	if err != nil {
@@ -44,6 +44,14 @@ func TestEvidenceMixedRun(t *testing.T) {
 		keys[level] = raw
 	}
 	s := catalog.Service{Store: catalog.Store{DB: d}}
+	return httpapi.Engine{Catalog: s, Auth: a}, user, keys
+}
+
+// 只连接两个回环测试服务。清单返回独立的观测记录，故意包含与清册不同的值。
+func TestEvidenceMixedRun(t *testing.T) {
+	ctx, dir := t.Context(), t.TempDir()
+	engine, user, keys := evidenceFixture(t)
+	s := engine.Catalog
 	seed := func(id, name string, fields map[string]any) {
 		t.Helper()
 		if _, err := s.Store.Create(ctx, catalog.Object{ID: id, Type: strings.Split(id, ":")[0], Name: name, Fields: fields}, "seed"); err != nil {
@@ -58,7 +66,7 @@ func TestEvidenceMixedRun(t *testing.T) {
 		seed("service:"+id, "演示服务", map[string]any{"host_id": "host:one"})
 	}
 	seed("port:demo", "服务端口", map[string]any{"service_id": "service:ok", "port": 8080, "protocol": "tcp"})
-	if _, err := d.Exec("UPDATE objects SET verified_at=? WHERE id='host:one'", time.Now().UTC().Add(-31*24*time.Hour).Format(time.RFC3339Nano)); err != nil {
+	if _, err := s.Store.DB.Exec("UPDATE objects SET verified_at=? WHERE id='host:one'", time.Now().UTC().Add(-31*24*time.Hour).Format(time.RFC3339Nano)); err != nil {
 		t.Fatal(err)
 	}
 	newName := "候选名称"
@@ -66,7 +74,7 @@ func TestEvidenceMixedRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := (httpapi.Engine{Catalog: s, Auth: a}).Handler()
+	handler := engine.Handler()
 	var races atomic.Int32
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" && !strings.HasSuffix(r.URL.Path, "/verify-evidence") {
@@ -253,6 +261,131 @@ func TestEvidenceMixedRun(t *testing.T) {
 	}
 	if pending, err := query.Changes(ctx, user, "service:ok", "待确认"); err != nil || len(pending) != 1 || pending[0].ID != proposal || pending[0].Fields["base_rev"] != int64(1) {
 		t.Fatal(pending, err)
+	}
+}
+
+func TestEvidenceInterruptedBodyAndAmbiguousSnapshot(t *testing.T) {
+	ctx, dir := t.Context(), t.TempDir()
+	engine, user, keys := evidenceFixture(t)
+	api := httptest.NewServer(handler(engine))
+	defer api.Close()
+	want := map[string]struct {
+		outcome  string
+		attempts int
+		source   string
+	}{
+		"location:cut":                {"unreachable", 3, ""},
+		"location:backup":             {"verified", 1, "snapshot:7:1"},
+		"location:invalid":            {"invalid_evidence", 3, ""},
+		"location:duplicate":          {"invalid_snapshot", 3, ""},
+		"location:duplicate-id-first": {"invalid_snapshot", 3, ""},
+		"location:region/hq":          {"verified", 2, "inventory:7:4"},
+		"location:region%2Fhq":        {"verified", 1, "inventory:7:5"},
+	}
+	for id := range want {
+		site := catalog.Object{ID: id, Type: "location", Name: "总部", Fields: map[string]any{"kind": "站点", "city": "甲市"}}
+		if _, err := engine.Catalog.Store.Create(ctx, site, "seed"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stamp := time.Now().UTC().Format(time.RFC3339Nano)
+	record := func(id string, number int) string {
+		return fmt.Sprintf(`{"inventory_id":7,"record_id":%d,"asset_id":%q,"collected_at":%q,"type":"location","name":"总部","status":"在用","kind":"站点","city":"甲市"}`, number, id, stamp)
+	}
+	// 两种字段顺序和两种行序都必须阻止另一条匹配记录生效。
+	lines := []string{
+		record("location:backup", 1), record("location:invalid", 2),
+		record("location:duplicate", 3),
+		`{"collected_at":"unknown","asset_id":"location:duplicate","city":"乙市"}`,
+		`{"asset_id":"location:duplicate-id-first","collected_at":"unknown","city":"乙市"}`,
+		record("location:duplicate-id-first", 6),
+	}
+	snapshot := filepath.Join(dir, "rows.jsonl")
+	if err := os.WriteFile(snapshot, []byte(strings.Join(lines, "\n")), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var attempts atomic.Int32
+	online := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.URL.Query().Get("asset_id")
+		switch id {
+		case "location:region%2Fhq":
+			fmt.Fprint(w, record(id, 5))
+		case "location:region/hq":
+			if attempts.Add(1) > 1 {
+				fmt.Fprint(w, record(id, 4))
+				return
+			}
+			fallthrough
+		case "location:cut", "location:backup":
+			w.Header().Set("Content-Length", "512")
+			fmt.Fprint(w, "{")
+		case "location:invalid":
+			// 完整收到坏 JSON，不能用快照覆盖，也不能请求连接协助。
+			fmt.Fprint(w, "{")
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer online.Close()
+	t.Setenv("ROLLBOOK_URL", api.URL)
+	t.Setenv("ROLLBOOK_KEY", keys[auth.Write])
+	t.Setenv("ROLLBOOK_INVENTORY_TOKEN", "")
+	var out bytes.Buffer
+	runner := cliRunner{client: api.Client(), out: &out, configPath: filepath.Join(dir, "missing")}
+	if err := runner.run([]string{"verify-evidence", "--inventory", online.URL, "--snapshot", snapshot}); err != nil {
+		t.Fatal(err)
+	}
+	var report verificationReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Verified != 3 || !reflect.DeepEqual(report.ConnectionHelp, []string{"location:cut"}) {
+		t.Fatal(report)
+	}
+	q := catalog.Query{Service: engine.Catalog}
+	pending, err := q.UnverifiedPage(ctx, user, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inList := make(map[string]bool)
+	for _, item := range pending.Items {
+		inList[item.ID] = true
+	}
+	for _, item := range report.Items {
+		expected, ok := want[item.ID]
+		if !ok || item.Outcome != expected.outcome || item.Attempts != expected.attempts || inList[item.ID] != (expected.source == "") {
+			t.Fatal(item)
+		}
+		delete(want, item.ID)
+		// 通过 REST 回读，斜杠和字面量 %2F 必须命中各自的对象。
+		body, err := runner.request("GET", api.URL+"/api/assets/"+url.PathEscape(item.ID), keys[auth.Read], nil, "")
+		var obj catalog.Object
+		if err != nil || json.Unmarshal(body, &obj) != nil || obj.ID != item.ID || obj.Rev != item.Rev {
+			t.Fatal(item, err)
+		}
+		changes, err := q.Changes(ctx, user, item.ID, "已生效")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if expected.source == "" {
+			if obj.Rev != 1 || obj.VerifiedAt != nil || len(changes) != 0 {
+				t.Fatal(item, changes)
+			}
+			continue
+		}
+		if obj.Rev != 2 || obj.VerifiedAt == nil || len(changes) != 1 || changes[0].Fields["action"] != "verify_evidence" {
+			t.Fatal(item, changes)
+		}
+		var diff struct {
+			SourceRef string `json:"source_ref"`
+		}
+		if json.Unmarshal([]byte(changes[0].Fields["diff_json"].(string)), &diff) != nil || diff.SourceRef != expected.source {
+			t.Fatal(item, changes)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatal("遗漏目标", want)
 	}
 }
 
