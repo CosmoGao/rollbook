@@ -222,6 +222,20 @@ rollbook context put @context.json
 
 REST 和 MCP 创建、修改时接受 `active`、`physical` 等英文枚举别名，响应和存储仍使用中文规范值。REST 错误支持 `Accept-Language: en` 或 `X-Rollbook-Language: en`，错误码和状态码不变。MCP 还支持资源和提示，可通过 `tools/list` 查看工具参数。
 
+## Agent 批量核实资产（开发版）
+
+用同一开发版的 CLI 和服务端运行。三档 Key 均可列出未核实或上次核实超过 30 天的站点、主机和服务。只有可信 Agent 的 `write` Key 可按证据核实，现有 `verify` 供人工核实使用。
+
+```sh
+rollbook unverified
+rollbook verify-evidence --inventory https://inventory.example.invalid/records
+rollbook verify-evidence --snapshot observations.jsonl
+```
+
+后两条按授权来源选用，也可同时指定在线清单和备用快照。CLI 对指定清单发起只读 GET，可从独立的 `ROLLBOOK_INVENTORY_TOKEN` 读取其授权。来源必须自带登记 ID、观测时间与事实。核实仅更新核实及修订元数据，审计可在「最近变更」回读。冲突、过期或缺证由 Agent 复查，仍不确定的保留待办。只汇总 `connection_help` 中持续断连的对象请求连接协助。
+
+MCP 使用 `list_unverified`、`get_asset` 和 `verify_evidence`。缺少能力时停止。见[数据格式、权限边界与隔离回放](docs/design.md#agent-证据核实)。可直接运行 `go test -v -count=1 -run '^TestEvidenceMixedRun$' ./cmd/rollbook`，无需外部清单或账号。
+
 ## 从空库到第一次查询
 
 1. 按「本地运行」或 Compose 部署章节创建首用户并启动服务，然后登录网页。空库会提示建立首个站点，或导入使用 `192.0.2.0/24`、`.invalid` 域名的**虚构示例**。也可以到「资产」手工新建站点、网段、主机等。

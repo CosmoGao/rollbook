@@ -2,6 +2,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -50,7 +51,7 @@ func (a Args) CreateRev() (int64, error) {
 	return rev, nil
 }
 
-var Tools = []string{"search", "list_monitors", "list_plans", "change_plan", "list_parts", "save_part", "move_parts", "get_asset", "get_service", "list_by_host", "list_by_network", "get_site", "topology", "list_outdated", "get_changes", "get_context", "put_context", "record_note", "propose_change", "create", "update", "mark_verified", "check_versions"}
+var Tools = []string{"search", "list_monitors", "list_plans", "change_plan", "list_parts", "save_part", "move_parts", "get_asset", "get_service", "list_by_host", "list_by_network", "get_site", "topology", "list_outdated", "list_unverified", "verify_evidence", "get_changes", "get_context", "put_context", "record_note", "propose_change", "create", "update", "mark_verified", "check_versions"}
 
 func (e Engine) Call(ctx context.Context, p auth.Principal, op string, a Args, via string) (any, error) {
 	canonicalArgs(op, a)
@@ -163,8 +164,16 @@ func (e Engine) Call(ctx context.Context, p auth.Principal, op string, a Args, v
 		return q.TopologyLayers(ctx, p)
 	case "list_outdated":
 		return q.Outdated(ctx, p)
-	case "list_unverified":
+	case "unverified_assets":
 		return q.Unverified(ctx, p)
+	case "list_unverified":
+		for key, raw := range a {
+			var cursor *string
+			if key != "after" || json.Unmarshal(raw, &cursor) != nil || cursor == nil {
+				return nil, catalog.ErrInvalid
+			}
+		}
+		return q.UnverifiedPage(ctx, p, a.String("after"))
 	case "browse":
 		return q.Browse(ctx, p, a.String("type"))
 	case "get_changes":
@@ -226,9 +235,23 @@ func (e Engine) Call(ctx context.Context, p auth.Principal, op string, a Args, v
 			return nil, catalog.ErrInvalid
 		}
 		return e.Catalog.Update(ctx, p, id, a.Int("rev"), patch, a.String("reason"), via)
+	case "verify_evidence":
+		var evidence catalog.Evidence
+		dec := json.NewDecoder(bytes.NewReader(a["evidence"]))
+		dec.DisallowUnknownFields()
+		if len(a) != 3 || id == "" || a.Int("rev") < 1 || dec.Decode(&evidence) != nil {
+			return nil, catalog.ErrInvalid
+		}
+		return e.Catalog.VerifyEvidence(ctx, p, id, a.Int("rev"), evidence, via)
 	case "mark_verified":
+		if _, ok := a["evidence"]; ok {
+			return nil, catalog.ErrInvalid
+		}
 		return e.Catalog.MarkVerified(ctx, p, id, a.Int("rev"), a.String("reason"), via)
 	case "verify_batch":
+		if _, ok := a["evidence"]; ok {
+			return nil, catalog.ErrInvalid
+		}
 		var ids []string
 		if json.Unmarshal(a["ids"], &ids) != nil {
 			return nil, catalog.ErrInvalid
@@ -256,6 +279,10 @@ type APIError struct {
 }
 
 func Error(err error) (int, APIError) {
+	var evidence catalog.EvidenceError
+	if errors.As(err, &evidence) {
+		return 422, APIError{Code: string(evidence), Message: "证据未通过核实，请重新读取对象和独立来源"}
+	}
 	var conflict *catalog.ConflictError
 	if errors.As(err, &conflict) {
 		return 409, APIError{Code: "conflict", Message: "字段已变更", Fields: conflict.Fields}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/CosmoGao/rollbook/internal/auth"
 	"github.com/CosmoGao/rollbook/internal/catalog"
@@ -300,7 +301,7 @@ func TestToolsAndREST(t *testing.T) {
 			}
 		}
 	}
-	if len(listed) != 23 {
+	if len(listed) != 25 {
 		t.Fatalf("tools=%d", len(listed))
 	}
 	reads := []struct{ name, path, id string }{
@@ -308,7 +309,7 @@ func TestToolsAndREST(t *testing.T) {
 		{"get_service", "/api/services/Overleaf", "Overleaf"}, {"list_by_host", "/api/hosts/host:overleaf/inventory", "host:overleaf"},
 		{"list_by_network", "/api/networks/network:bj/inventory", "network:bj"}, {"get_site", "/api/sites/北京", "北京"},
 		{"topology", "/api/services/service:overleaf/topology", "service:overleaf"}, {"list_outdated", "/api/versions/outdated", ""},
-		{"get_changes", "/api/changes", ""}, {"get_context", "/api/contexts", ""},
+		{"list_unverified", "/api/assets/unverified?after=", ""}, {"get_changes", "/api/changes", ""}, {"get_context", "/api/contexts", ""},
 	}
 	for _, tc := range reads {
 		t.Run(tc.name, func(t *testing.T) {
@@ -523,6 +524,105 @@ func TestToolsAndREST(t *testing.T) {
 			t.Fatal(err)
 		}
 		check("host:b", 2)
+	})
+	t.Run("证据核实", func(t *testing.T) {
+		const id = "service:demo"
+		const path = "/api/assets/service:demo/verify-evidence"
+		add(id, "service", "演示应用", map[string]any{"host_id": "host:a"})
+		for _, name := range []string{"list_unverified", "verify_evidence"} {
+			found := false
+			for _, tool := range listed {
+				if tool.(map[string]any)["name"] == name {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatal(name)
+			}
+		}
+		if _, failed := call("list_unverified", keys[auth.Read], map[string]any{"after": 42}); !failed {
+			t.Fatal("非法游标")
+		}
+		checkTarget := func(wantPending bool, rev float64) {
+			t.Helper()
+			got, failed := call("list_unverified", keys[auth.Write], map[string]any{})
+			if failed {
+				t.Fatal(got)
+			}
+			page := got.(map[string]any)
+			if page["protocol"] != catalog.EvidenceProtocol || page["can_verify"] != true {
+				t.Fatal(page)
+			}
+			found := false
+			for _, raw := range page["items"].([]any) {
+				item := raw.(map[string]any)
+				if item["id"] == id {
+					found = true
+				}
+			}
+			if found != wantPending {
+				t.Fatal(page)
+			}
+			obj, failed := call("get_asset", keys[auth.Read], map[string]any{"id": id})
+			if failed || obj.(map[string]any)["rev"] != rev {
+				t.Fatal(obj)
+			}
+		}
+		checkTarget(true, 1)
+		facts := map[string]string{"name": "演示应用", "status": "在用", "host_id": "host:b"}
+		ev := map[string]any{"asset_id": id, "asset_type": "service", "source_ref": "inventory:1:9", "observed_at": "2001-01-01T00:00:00Z", "facts": facts}
+		args := map[string]any{"id": id, "rev": 1, "evidence": ev}
+		for _, level := range []auth.Level{auth.Read, auth.Propose} {
+			if code, _ := request("POST", path, keys[level], args); code != 403 {
+				t.Fatal(level, code)
+			}
+			if got, failed := call("verify_evidence", keys[level], args); !failed || got.(map[string]any)["code"] != "forbidden" {
+				t.Fatal(level, got)
+			}
+		}
+		if code, got := request("POST", path, keys[auth.Write], args); code != 422 || got["code"] != "stale_evidence" {
+			t.Fatal(code, got)
+		}
+		args["reason"] = "已核实"
+		if code, _ := request("POST", "/api/assets/"+id+"/verify", keys[auth.Write], args); code != 422 {
+			t.Fatal(code)
+		}
+		delete(args, "reason")
+		ev["observed_at"] = time.Now().UTC()
+		if got, failed := call("verify_evidence", keys[auth.Write], args); !failed || got.(map[string]any)["code"] != "fact_mismatch" {
+			t.Fatal(got)
+		}
+		facts["host_id"] = "host:a"
+		for k, v := range map[string]any{"success": true, "raw": "原始响应", "source_ref": "https://example.invalid/?token=hidden", "asset_id": "service:other"} {
+			old, exists := ev[k]
+			ev[k] = v
+			if code, got := request("POST", path, keys[auth.Write], args); code != 422 {
+				t.Fatal(k, code, got)
+			}
+			if exists {
+				ev[k] = old
+			} else {
+				delete(ev, k)
+			}
+		}
+		if got, failed := call("verify_evidence", keys[auth.Write], args); failed || got.(map[string]any)["rev"] != float64(2) {
+			t.Fatal(got)
+		}
+		if code, _ := request("POST", path, keys[auth.Write], args); code != 409 {
+			t.Fatal(code)
+		}
+		checkTarget(false, 2)
+		changes, failed := call("get_changes", keys[auth.Read], map[string]any{"object_id": id})
+		if failed || len(changes.([]any)) != 1 {
+			t.Fatal(changes)
+		}
+		fields := changes.([]any)[0].(map[string]any)["fields"].(map[string]any)
+		if fields["action"] != "verify_evidence" || fields["via"] != "mcp" || fields["actor_type"] != "key" || fields["base_rev"] != float64(1) {
+			t.Fatal(fields)
+		}
+		if host, err := store.Get(ctx, "host:a"); err != nil || host.VerifiedAt != nil {
+			t.Fatal(host, err)
+		}
 	})
 	p, err := a.Authenticate(ctx, keys[auth.Read])
 	if err != nil {

@@ -6,7 +6,7 @@ import DOMPurify from 'dompurify';
 import { Button } from './components/ui/button';
 import { Badge } from './components/ui/badge';
 import { Tabs } from './components/ui/catalog';
-import { actionLabel, actionTone, typeLabel } from './lib/field-labels';
+import { actionLabel, actionTone, fieldLabel, typeLabel } from './lib/field-labels';
 import { formatDateTime } from './lib/format';
 
 type API = <T>(path: string, options?: RequestInit) => Promise<T>;
@@ -21,10 +21,42 @@ type Change = {
     actor_key_id?: string;
     actor?: string;
     reason?: string;
+    base_rev?: number;
+    diff_json?: string;
     base_object?: { name?: string };
   };
   created_at: string;
 };
+
+function EvidenceSummary({ fields, en }: { fields: Change['fields']; en: boolean }) {
+  if (!fields.diff_json) return null;
+  try {
+    const diff = JSON.parse(fields.diff_json);
+    if (typeof diff.source_ref !== 'string' || typeof diff.observed_at !== 'string' ||
+        !Array.isArray(diff.matched_fields) || !Number.isInteger(diff.rev)) return null;
+    const matched = diff.matched_fields.map((key: string) => fieldLabel(key, en));
+    return (
+      <div>
+        <div className="audit-change-meta">
+          <span>{en ? 'Source' : '来源'} <span className="mono">{diff.source_ref}</span></span>
+          <span>·</span>
+          <span>
+            {en ? 'Observed' : '采集于'}{' '}
+            <time dateTime={diff.observed_at} title={diff.observed_at} className="mono">
+              {formatDateTime(diff.observed_at, en)}
+            </time>
+          </span>
+          <span>·</span>
+          <span>{en ? 'Revision' : '版本'} {fields.base_rev} → {diff.rev}</span>
+        </div>
+        <div>{en ? 'Matched' : '比对一致'} · {matched.join(en ? ', ' : '、')}</div>
+      </div>
+    );
+  } catch {
+    return null;
+  }
+}
+
 type Context = {
   fields: { key: string; scope: string; owner: string; project?: string; body_md?: string };
   created_at: string;
@@ -224,6 +256,7 @@ function Audit({
                         {objectName && <strong className="audit-object-name">{objectName}</strong>}
                         <span className="mono audit-object-id">{change.fields.object_id}</span>
                       </div>
+                      {action === 'verify_evidence' && <EvidenceSummary fields={change.fields} en={en} />}
                       <small className="audit-change-meta">
                         {change.fields.object_type && (
                           <>
@@ -233,7 +266,9 @@ function Audit({
                         )}
                         <span className="mono">{actor}</span>
                         <span>·</span>
-                        <span>{change.fields.reason || '—'}</span>
+                        <span>{action === 'verify_evidence' && en
+                          ? 'Independent observations matched the catalog'
+                          : change.fields.reason || '—'}</span>
                         <span>·</span>
                         <time dateTime={change.created_at} title={change.created_at} className="mono">
                           {formatDateTime(change.created_at, en)}

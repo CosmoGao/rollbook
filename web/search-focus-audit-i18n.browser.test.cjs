@@ -439,3 +439,52 @@ test('总览、审计列表、详情变更记录与待处理冲突字段在中�
     await browser.close();
   }
 });
+
+test('证据核实显示脱敏来源、时间、比对项与版本，保留人工核实标签', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const change = {
+      id: 'change:evidence', type: 'change', name: 'verify_evidence',
+      created_at: '2026-12-15T10:05:00Z',
+      fields: {
+        action: 'verify_evidence', object_id: 'service:demo', object_type: 'service',
+        actor_key_name: 'inventory-agent', reason: '独立来源与清册关键事实一致', base_rev: 12,
+        diff_json: JSON.stringify({
+          source_ref: 'inventory:7:42', observed_at: '2026-12-15T10:04:00Z',
+          matched_fields: ['name', 'status', 'host_id'], rev: 13,
+        }),
+      },
+    };
+    for (const [locale, theme] of [['zh-CN', 'light'], ['zh-CN', 'dark'], ['en-US', 'light']]) {
+      const page = await browser.newPage({ locale, timezoneId: 'UTC' });
+      page.setDefaultTimeout(5000);
+      await page.addInitScript(value => localStorage.setItem('rollbook.theme', value), theme);
+      await setupRoutes(page);
+      await page.route('http://rollbook.test/api/changes*', route =>
+        route.fulfill({ json: [change, ...auditChangesFixture] })
+      );
+      await page.goto('http://rollbook.test/changes');
+      const row = page.locator('.audit-change-row').first();
+      const en = locale === 'en-US';
+      const text = await row.innerText();
+      for (const label of ['inventory-agent', 'inventory:7:42', '12 → 13', '2026-12-15 10:04',
+        en ? 'Agent evidence check' : 'Agent 证据核实',
+        en ? 'Name, Status, Hosting device or instance' : '名称、状态、承载设备/实例']) {
+        assert.ok(text.includes(label), label);
+      }
+      assert.equal(await page.locator('.audit-change-row .ui-badge').nth(1).innerText(), en ? 'Verified' : '标记核实');
+      await row.getByRole('button').focus();
+      assert.ok(await row.getByRole('button').evaluate(el => el === document.activeElement));
+      for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844], [320, 844]]) {
+        await page.setViewportSize({ width, height });
+        assert.equal(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+        if (!en && process.env.ROLLBOOK_EVIDENCE_SCREENSHOTS) {
+          await page.screenshot({ path: path.join(process.env.ROLLBOOK_EVIDENCE_SCREENSHOTS, theme + '-' + width + '.png') });
+        }
+      }
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});

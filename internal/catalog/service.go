@@ -554,7 +554,7 @@ func legacyConflicts(ctx context.Context, tx *sql.Tx, id string, baseRev int64, 
 		if err = rows.Scan(&action, &diff); err != nil {
 			return nil, err
 		}
-		if action == "record_note" || action == "mark_verified" {
+		if action == "record_note" || action == "mark_verified" || action == "verify_evidence" {
 			continue
 		}
 		if deleteAll {
@@ -921,6 +921,21 @@ func (s Service) MarkVerified(ctx context.Context, p auth.Principal, id string, 
 	if rev < 1 || !reasonOK(reason) || via == "" {
 		return Object{}, ErrInvalid
 	}
+	return s.verify(ctx, p, id, rev, reason, via, nil)
+}
+
+// VerifyEvidence 仅接受直接写 Key。原因与审计摘要由服务端生成。
+func (s Service) VerifyEvidence(ctx context.Context, p auth.Principal, id string, rev int64, evidence Evidence, via string) (Object, error) {
+	if err := auth.Authorize(p, auth.VerifyEvidence, ""); err != nil {
+		return Object{}, err
+	}
+	if id == "" || rev < 1 || via == "" {
+		return Object{}, ErrInvalid
+	}
+	return s.verify(ctx, p, id, rev, "独立来源与清册关键事实一致", via, &evidence)
+}
+
+func (s Service) verify(ctx context.Context, p auth.Principal, id string, rev int64, reason, via string, evidence *Evidence) (Object, error) {
 	tx, e := s.Store.DB.BeginTx(ctx, nil)
 	if e != nil {
 		return Object{}, e
@@ -934,6 +949,19 @@ func (s Service) MarkVerified(ctx context.Context, p auth.Principal, id string, 
 		return o, ErrConflict
 	}
 	now := time.Now().UTC()
+	action := "mark_verified"
+	diff := map[string]any{"verified_at": now.Format(time.RFC3339Nano)}
+	if evidence != nil {
+		checked, err := evidence.Compare(o, now)
+		if err != nil {
+			return Object{}, err
+		}
+		action = "verify_evidence"
+		diff["source_ref"] = evidence.SourceRef
+		diff["observed_at"] = evidence.ObservedAt.UTC()
+		diff["matched_fields"] = checked
+		diff["rev"] = rev + 1
+	}
 	r, e := tx.ExecContext(ctx, "UPDATE objects SET verified_at=?,verified_by=?,rev=rev+1,updated_at=?,updated_by=? WHERE id=? AND rev=?", now.Format(time.RFC3339Nano), actorName(p), now.Format(time.RFC3339Nano), actorName(p), id, rev)
 	if e != nil {
 		return o, e
@@ -942,7 +970,7 @@ func (s Service) MarkVerified(ctx context.Context, p auth.Principal, id string, 
 	if n != 1 {
 		return o, ErrConflict
 	}
-	_, e = audit.AppendTx(ctx, tx, audit.Entry{ObjectID: id, ObjectType: o.Type, Action: "mark_verified", Diff: map[string]any{"verified_at": now.Format(time.RFC3339Nano)}, Actor: p, Via: via, Reason: reason, State: "已生效", BaseRev: rev})
+	_, e = audit.AppendTx(ctx, tx, audit.Entry{ObjectID: id, ObjectType: o.Type, Action: action, Diff: diff, Actor: p, Via: via, Reason: reason, State: "已生效", BaseRev: rev})
 	if e != nil {
 		return o, e
 	}
@@ -952,6 +980,7 @@ func (s Service) MarkVerified(ctx context.Context, p auth.Principal, id string, 
 	o.Rev++
 	o.VerifiedAt = &now
 	o.VerifiedBy = actorName(p)
+	o.UpdatedAt, o.UpdatedBy = now, o.VerifiedBy
 	return o, nil
 }
 

@@ -277,15 +277,69 @@ func (q Query) Outdated(ctx context.Context, p auth.Principal) ([]Object, error)
 	}
 	return out, nil
 }
+
+const verificationInterval = 30 * 24 * time.Hour
+
+const unverifiedFrom = ` FROM objects o LEFT JOIN locations l ON l.id=o.id AND o.type='location'
+ WHERE (o.type IN ('host','service') OR (o.type='location' AND l.kind='站点'))
+ AND (o.verified_at IS NULL OR o.verified_at < ?)`
+
+func verificationCutoff(now time.Time) time.Time {
+	return now.UTC().Add(-verificationInterval)
+}
+
+// 网页仍按最近更新顺序读取完整对象数组。
 func (q Query) Unverified(ctx context.Context, p auth.Principal) ([]Object, error) {
 	if err := auth.Authorize(p, auth.View, ""); err != nil {
 		return nil, err
 	}
 	out := []Object{}
-	cutoff := time.Now().UTC().AddDate(0, 0, -30).Format(time.RFC3339Nano)
-	err := q.collect(ctx, p, `SELECT o.id FROM objects o LEFT JOIN locations l ON l.id=o.id AND o.type='location' WHERE (o.type IN ('host','service') OR (o.type='location' AND l.kind='站点')) AND (o.verified_at IS NULL OR o.verified_at < ?) ORDER BY o.updated_at DESC LIMIT 500`, []any{cutoff}, &out)
+	cutoff := verificationCutoff(time.Now()).Format(time.RFC3339Nano)
+	err := q.collect(ctx, p, "SELECT o.id"+unverifiedFrom+" ORDER BY o.updated_at DESC, o.id", []any{cutoff}, &out)
 	return out, err
 }
+
+type VerificationTarget struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	Rev  int64  `json:"rev"`
+}
+
+type UnverifiedPage struct {
+	Items     []VerificationTarget `json:"items"`
+	NextAfter string               `json:"next_after"`
+	Protocol  string               `json:"protocol"`
+	CanVerify bool                 `json:"can_verify"`
+}
+
+const EvidenceProtocol = "evidence-v1"
+
+// 游标使用不可变的 ID，前一页核实后从待办中消失也不会跳项。
+func (q Query) UnverifiedPage(ctx context.Context, p auth.Principal, after string) (UnverifiedPage, error) {
+	if err := auth.Authorize(p, auth.View, ""); err != nil {
+		return UnverifiedPage{}, err
+	}
+	const size = 100
+	page := UnverifiedPage{Items: []VerificationTarget{}, Protocol: EvidenceProtocol, CanVerify: auth.Authorize(p, auth.VerifyEvidence, "") == nil}
+	rows, err := q.Service.Store.DB.QueryContext(ctx, "SELECT o.id, o.type, o.rev"+unverifiedFrom+" AND o.id > ? ORDER BY o.id LIMIT ?", verificationCutoff(time.Now()).Format(time.RFC3339Nano), after, size+1)
+	if err != nil {
+		return page, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if len(page.Items) == size {
+			page.NextAfter = page.Items[size-1].ID
+			break
+		}
+		var item VerificationTarget
+		if err := rows.Scan(&item.ID, &item.Type, &item.Rev); err != nil {
+			return page, err
+		}
+		page.Items = append(page.Items, item)
+	}
+	return page, rows.Err()
+}
+
 func (q Query) Browse(ctx context.Context, p auth.Principal, typ string) ([]Object, error) {
 	if err := auth.Authorize(p, auth.View, ""); err != nil {
 		return nil, err

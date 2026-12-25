@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/CosmoGao/rollbook/internal/auth"
@@ -129,6 +130,10 @@ func (e Engine) Handler() http.Handler {
 				WriteError(w, catalog.ErrInvalid)
 				return
 			}
+			if op == "verify_evidence" && bodyArgs["id"] != nil && bodyArgs.String("id") != a.String("id") {
+				WriteError(w, catalog.ErrInvalid)
+				return
+			}
 			for k, v := range bodyArgs {
 				if k != "id" || len(a["id"]) == 0 {
 					a[k] = v
@@ -162,7 +167,19 @@ func adminPath(path string) bool {
 }
 func route(r *http.Request) (string, Args, bool) {
 	path := strings.Trim(r.URL.Path, "/")
-	s := strings.Split(path, "/")
+	// 先按原始分隔符切段，再逐段解码一次，保留对象 ID 中的斜杠和字面量 %2F。
+	s := strings.Split(strings.Trim(r.URL.EscapedPath(), "/"), "/")
+	for i, segment := range s {
+		decoded, err := url.PathUnescape(segment)
+		if err != nil {
+			return "", nil, false
+		}
+		s[i] = decoded
+		if strings.Contains(decoded, "/") {
+			// 段内的斜杠不能拼成固定路由。
+			path = ""
+		}
+	}
 	a := Args{}
 	if len(s) < 2 || s[0] != "api" {
 		return "", nil, false
@@ -221,7 +238,13 @@ func route(r *http.Request) (string, Args, bool) {
 		case path == "api/versions/outdated":
 			return "list_outdated", a, true
 		case path == "api/assets/unverified":
-			return "list_unverified", a, true
+			if !q.Has("after") {
+				return "unverified_assets", a, true
+			}
+			if len(q) != 1 || len(q["after"]) != 1 {
+				return "list_unverified", Args{"invalid": nil}, true
+			}
+			return "list_unverified", Args{"after": StringArg(q.Get("after"))}, true
 		case path == "api/changes":
 			return "get_changes", a, true
 		case path == "api/contexts":
@@ -277,6 +300,9 @@ func route(r *http.Request) (string, Args, bool) {
 	case r.Method == "PATCH" && len(s) == 3 && s[1] == "assets":
 		a["id"] = StringArg(s[2])
 		return "update", a, true
+	case r.Method == "POST" && len(s) == 4 && s[1] == "assets" && s[3] == "verify-evidence":
+		a["id"] = StringArg(s[2])
+		return "verify_evidence", a, true
 	case r.Method == "POST" && len(s) == 4 && s[1] == "assets" && s[3] == "verify":
 		a["id"] = StringArg(s[2])
 		return "mark_verified", a, true

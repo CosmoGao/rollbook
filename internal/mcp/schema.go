@@ -29,6 +29,8 @@ var descriptions = map[string]string{
 	"list_by_network": "查看网段内的 IP、主机、占用冲突、空闲范围及 next_available；已知网段 ID 时使用。",
 	"get_site":        "查看站点、网段、主机和上游；已知站点 ID 时使用。",
 	"topology":        "查看服务或设备/实例拓扑；id 为 service: 或 host:，view=access 查看入口到承载设备的访问链，depth 可指定依赖层数。",
+	"list_unverified": "按 ID 列出未核实或超过 30 天的站点、主机、服务。将非空 next_after 传给 after 继续。核实前用 get_asset 重读对象和关联 ID。",
+	"verify_evidence": "仅 write Key。按取证前读到的 rev 提交独立来源的实际事实。观测须在最近 24 小时且不早于本次更新。冲突时重读并重新取证，不准只替换 rev 或退回 mark_verified。",
 	"list_outdated":   "列出落后或待人工确认的版本；结果不是自动升级建议。",
 	"get_changes":     "查看审计和待审批变更；用 state 筛选待确认提议。",
 	"get_context":     "读取补充上下文；archived=true 才包含归档记录。",
@@ -226,4 +228,25 @@ func planSchema() map[string]any {
 			"unit_price": map[string]string{"type": "string", "description": "预计新购单价，最多两位小数，未知省略"}, "currency": text,
 		}},
 	}}
+}
+
+func evidenceSchema() map[string]any {
+	facts := map[string]any{}
+	for _, key := range []string{"name", "status", "kind", "city", "region", "timezone", "location_id", "parent_host_id", "model", "host_id", "deploy_method"} {
+		facts[key] = map[string]string{"type": "string"}
+	}
+	return map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required": []string{"asset_id", "asset_type", "source_ref", "observed_at", "facts"},
+		"properties": map[string]any{
+			"asset_id":    map[string]string{"type": "string", "description": "独立来源记录的清册 ID"},
+			"asset_type":  map[string]any{"type": "string", "enum": []string{"location", "host", "service"}},
+			"source_ref":  map[string]string{"type": "string", "pattern": catalog.EvidenceRefPattern, "description": "inventory 或 snapshot:清单编号:记录编号，两项均为 1 至 18 位正整数"},
+			"observed_at": map[string]string{"type": "string", "format": "date-time"},
+			"facts": map[string]any{
+				"type": "object", "additionalProperties": false, "required": []string{"name", "status"}, "properties": facts,
+				"description": "精确比对规范值。站点需 kind 和已登记的 city/region/timezone（至少一项）。主机需 kind、location_id 和已登记的 parent_host_id/model。服务需 host_id 和已登记的 kind/deploy_method。",
+			},
+		},
+	}
 }
