@@ -212,6 +212,20 @@ Topology is also available through `GET /api/services/{id}/topology`, `GET /api/
 
 REST and MCP create/update accept English enum aliases such as `active` and `physical`, but responses and stored values remain Chinese for compatibility. REST errors honor `Accept-Language: en` or `X-Rollbook-Language: en` without changing codes or status. MCP also supports resources and prompts; inspect `tools/list` for schemas.
 
+## Batch verification by agents (development build)
+
+Use matching development builds of the server and CLI. All key levels can list sites, hosts and services that have never been verified or were last verified over 30 days ago. Only a trusted agent with a `write` key can record a match. Keep `verify` for manual checks.
+
+```sh
+rollbook unverified
+rollbook verify-evidence --inventory https://inventory.example.invalid/records
+rollbook verify-evidence --snapshot observations.jsonl
+```
+
+Choose an authorized inventory, a local JSONL snapshot, or both for fallback. The CLI reads the specified inventory via GET with an optional separate `ROLLBOOK_INVENTORY_TOKEN`. Each record must supply its own registered asset ID, observation time and facts. A match updates verification and revision metadata and appears in Recent changes. Unresolved conflicts, expired observations and missing evidence stay pending after rechecks. Request connectivity help only for the IDs in `connection_help`.
+
+MCP clients use `list_unverified`, `get_asset` and `verify_evidence`. Stop if these tools are unavailable. See the [input format, trust boundary and isolated example](docs/design.md#agent-证据核实). Run `go test -v -count=1 -run '^TestEvidenceMixedRun$' ./cmd/rollbook` without external accounts or inventory access.
+
 ## From an empty catalog to the first query
 
 1. Start the server, create the first user, and sign in. The empty catalog offers a first site or clearly fictional sample data using documentation IPs and `.invalid` domains. You can also create a site in Assets.

@@ -128,6 +128,7 @@ const ACTION_LABELS: Record<string, [string, string]> = {
   delete: ['删除', 'Delete'],
   verify: ['核实', 'Verify'],
   mark_verified: ['标记核实', 'Verified'],
+  verify_evidence: ['Agent 证据核实', 'Agent evidence check'],
   offline: ['停用', 'Deactivate'],
   host_offline: ['停用主机', 'Host deactivated'],
   restore: ['恢复', 'Restore'],
@@ -169,6 +170,7 @@ export function actionTone(action: string): 'neutral' | 'success' | 'warning' | 
     case 'host_restore':
     case 'verify':
     case 'mark_verified':
+    case 'verify_evidence':
       return 'success';
     case 'delete':
     case 'reject':

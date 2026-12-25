@@ -144,6 +144,19 @@ CLI 可用 `rollbook propose host:screen --rev 3 --set kind=monitor --set 'monit
 - `prompts/list` 列出 `register_service`、`retire_host`、`handoff_context`。调 `prompts/get` 时分别传 `arguments: {"name":"服务名称"}`、`{"host_id":"host:示例"}`、`{"topic":"交接主题"}`。提示只给操作步骤，不自动执行写入；仍须按 key 级别、最新 rev 和网页审批要求操作。
 - 所有 MCP 方法都要用 `Authorization: Bearer <key>`；只读 key 可读取上述资源和提示。无效 URI、提示名称或参数会返回 JSON-RPC 错误。
 
+## Agent 证据核实
+
+1. 一次批量核实时，优先用已配置的客户端运行 `rollbook verify-evidence --inventory <已授权清单地址>` 或 `rollbook verify-evidence --snapshot <独立清单.jsonl>`。只使用已有的只读来源。在本地用 `rollbook unverified` 查看全部待办。旧端缺少证据能力就停止，禁止用人工 `verify`、`mark_verified`、`verify-batch` 兜底。
+2. 使用 MCP 时先确认 `tools/list` 有 `list_unverified`、`get_asset`、`verify_evidence`。调用 `list_unverified({})`，把非空 `next_after` 作为下一次的 `after` 直到取完。限未核实或超过 30 天的站点、主机和服务。仅在 `protocol=evidence-v1` 且 `can_verify=true` 时写入。只读和提议 Key 不申请提权，不代批。
+3. 对每项先 `get_asset` 读最新版本和关联 ID，再到独立来源按登记 ID 取证。保留来源的采集时间，要求最近 24 小时内、不晚于当前时间、不早于对象更新。清册原值、可达性、同名、口头判断均不足。提交来源的规范值，禁止从清册补齐。所有对象比对名称、状态。站点另比对类别和已登记的城市、区域、时区（至少一项），主机另比对类别、位置及已登记的上级主机和型号，服务另比对宿主及已登记的类别和部署方式。
+4. 仅匹配时调 `verify_evidence`。以下为结构示例，引用采用来源类型、清单编号、记录编号，两个编号均为 1 至 18 位正整数。取证时间须来自实际记录。
+
+```json
+{"id":"service:demo","rev":3,"evidence":{"asset_id":"service:demo","asset_type":"service","source_ref":"inventory:7:42","observed_at":"2026-12-15T10:04:00Z","facts":{"name":"演示服务","status":"在用","host_id":"host:one"}}}
+```
+
+5. 用 `get_changes` 按 `object_id` 回读。版本冲突、过期、错配和缺项均重读对象并重新取证，最多三轮，禁止只换 rev 重放。仍不确定则保留待办，汇总原因，继续其他项。权限不足单列。只有可用授权途径有限重试后仍断连的对象才集中请求连接协助。避免逐项催办、直接改事实、附带核实关联对象或向清册传递来源凭据、原始响应。
+
 ## 写入与提议
 
 1. 先 `search`，再 `get_asset` 读取当前 `rev` 和关系 ID。新建时按 `location → network/host → ip/service → endpoint/dependency` 的顺序建立引用对象。对象 ID 用 `type:唯一名称`，创建传 `object`、`base_rev: 0`、`reason`。提议级 key 调 `create` 会生成待确认提议，用户须在网页「待确认」批准后才生效。

@@ -98,15 +98,16 @@
 | 写/续期自己创建的 context | 是 | 是 | 是 | 是 |
 | 追加 note、提交变更提议 | 否 | 是 | 是 | 是 |
 | update、mark_verified、check_versions | 否 | 否 | 是 | 是 |
+| verify_evidence | 否 | 否 | 是 | 否 |
 | 批准/驳回提议、删除、管理 key、执行整库恢复 | 否 | 否 | 否 | 是 |
 
-所有写操作含 `rev`（新增对象用 `base_rev: 0`），包括笔记和上下文写入时对目标/原记录的版本前提。拒绝缺少 reason 的变更，审计记录保留 key 名称和下发人快照；批准提议时保存批准者与时间，应用时重查 `base_rev`，冲突则 409，不覆盖新值。秘密拦截在所有自由文本、JSON、Markdown、导入数据进入持久层之前统一执行：至少识别私钥 PEM 头、`password=`、常见 token/key 赋值和高置信度令牌；返回 422，不把命中值写入日志或错误正文。仅引用字段允许 `vault/item_ref`，不允许凭据值。对误报可改写内容为引用，不能绕过校验。
+所有写操作含 `rev`（新增对象用 `base_rev: 0`），包括笔记和上下文写入时对目标/原记录的版本前提。证据核实由服务端生成 reason，其余变更拒绝缺少 reason 的请求，审计记录保留 key 名称和下发人快照；批准提议时保存批准者与时间，应用时重查 `base_rev`，冲突则 409，不覆盖新值。秘密拦截在所有自由文本、JSON、Markdown、导入数据进入持久层之前统一执行：至少识别私钥 PEM 头、`password=`、常见 token/key 赋值和高置信度令牌；返回 422，不把命中值写入日志或错误正文。仅引用字段允许 `vault/item_ref`，不允许凭据值。对误报可改写内容为引用，不能绕过校验。
 
 CLI `import` 使用 Bearer key 提交整库导入提议并校验文件，真正的覆盖恢复仍由网页用户批准；这样不会让 key 获得删除或批准权。CLI `export` 仅导出清册数据；含账号与 key 哈希的完整备份只供网页登录或本机定时任务。此处的导入语义及备份范围如需改动权限模型，必须先由产品负责人确认。
 
 ## REST 与 MCP
 
-统一 JSON 错误 `{code,message,details}`，401 无效/吊销/到期，403 权限不足，409 rev 冲突，422 内容校验。读请求可以用 key 或网页会话；管理类接口只接受网页会话，即使同时带 Bearer 也返回 403。分页用 `limit/cursor`，默认 50、上限 200。写请求含 `rev`、`reason`，PATCH 使用结构化字段，禁止任意 SQL/JSON Patch 路径。MCP `/mcp` 为 Streamable HTTP，工具调用与 REST 调用同一服务方法和授权表；错误映射为工具错误，不暴露内部堆栈。会话状态仅在必要时使用，跨进程不依赖 MCP 会话保存授权。
+统一 JSON 错误 `{code,message,details}`，401 无效/吊销/到期，403 权限不足，409 rev 冲突，422 内容校验。读请求可以用 key 或网页会话；管理类接口只接受网页会话，即使同时带 Bearer 也返回 403。待核实资产用 `after` 按 ID 翻页，其他分页用 `limit/cursor`，默认 50、上限 200。写请求含 `rev` 和 `reason`（证据核实以 `evidence` 代替客户端原因），PATCH 使用结构化字段，禁止任意 SQL/JSON Patch 路径。MCP `/mcp` 为 Streamable HTTP，工具调用与 REST 调用同一服务方法和授权表；错误映射为工具错误，不暴露内部堆栈。会话状态仅在必要时使用，跨进程不依赖 MCP 会话保存授权。
 
 | MCP 工具 | REST | 说明 |
 | --- | --- | --- |
@@ -130,10 +131,80 @@ CLI `import` 使用 Bearer key 提交整库导入提议并校验文件，真正�
 | `record_note` | `POST /api/notes` | 只追加 |
 | `propose_change` | `POST /api/changes/proposals` | 待确认，含目标、diff、base_rev、reason |
 | `update` | `PATCH /api/assets/{id}` | 直接写现有对象 |
-| `mark_verified` | `POST /api/assets/{id}/verify` | 更新时间和操作者 |
+| `list_unverified` | `GET /api/assets/unverified?after=` | 每页至多 100 个待核实目标，传回 `next_after` 继续 |
+| `verify_evidence` | `POST /api/assets/{id}/verify-evidence` | 按采集时读取的版本核实独立证据 |
+| `mark_verified` | `POST /api/assets/{id}/verify` | 人工标记，更新时间和操作者 |
 | `check_versions` | `POST /api/versions/check` | 触发检查，不改 current 字段 |
 
 网页专用：`POST /api/auth/login`、`POST /api/auth/logout`、`GET/POST/PATCH/DELETE /api/keys`、`POST /api/changes/{id}/approve`、`POST /api/changes/{id}/reject`、`DELETE /api/assets/{id}`（仅通过已批准删除提议）、`GET /api/backup/export?kind=catalog|full`、`POST /api/backup/import`、`GET /api/backup/imports`、`POST /api/backup/imports/{id}/approve|reject`。清册新增可由网页直接创建，或由 key 通过提议创建；直接写 key 若需新增，也必须携带 `base_rev:0` 并走同一审计路径。MCP 工具名保持 issue 清单，不另加管理工具。CLI `search/get/update/export/import` 分别调用对应 REST；import 为待确认提议。
+
+## Agent 证据核实
+
+### 一次运行
+
+`rollbook unverified` 收齐待办 ID、类型和版本。范围仅含站点（`location.kind=站点`）、主机、服务，且尚未核实或上次核实早于 30 天前。不带 `after` 的网页 GET 仍按更新时间返回对象数组。带 `after=` 的首屏和 MCP `list_unverified({})` 返回 `{items, next_after, protocol, can_verify}`，按不可变 ID 升序取下一页。把非空 `next_after` 原样作为 `after`，直至空串。已完成的对象离开列表不影响下一页。运行中新增到游标之前的待办留到下次。
+
+`rollbook verify-evidence` 使用已配置的 Rollbook 连接，先检查所有页面的 `protocol=evidence-v1` 和 `can_verify=true`。不满足时在取证前停止。逐项读取 `GET /api/assets/{id}` 的最新 rev、名称、状态和关联字段，再取证并本地比对，符合才向专用接口提交 `{rev,evidence}`。服务端在同一事务中复查版本、范围、时效和事实，条件更新核实与修改元数据、递增 rev，并追加一条 `verify_evidence` 生效审计。相关对象及待确认提议保持原状。再次运行跳过已核实对象。保留原人工核实请求，人工入口拒绝混入 `evidence` 的请求。
+
+### 只读来源
+
+- 选用 `--inventory https://inventory.example.invalid/records` 对接已授权、按登记 ID 提供单条记录的清单 API。客户端只向指定端点发送 `GET /records?asset_id=service%3Ademo`，超时 5 秒，不跟随重定向。仅回环 IP 可用 HTTP。需要授权时从客户端环境变量 `ROLLBOOK_INVENTORY_TOKEN` 读取独立的只读 Bearer，清册 Key 只发给清册。
+- 用 `--snapshot observations.jsonl` 回放相同格式的独立清单导出，每行一个对象，登记 ID 唯一。每轮重读文件，重复 ID 留待核实。单条 HTTP 响应或文件行须小于 1 MiB。两个选项可同时使用，在线来源断连、未找到记录或服务异常时可用快照补足。已有在线观测的对象不会改用快照覆盖比对结果。来源拒绝授权直接单列。
+- 下列三行分别展示一次 HTTP 成功响应的格式，也可构成一个快照。时间仅供说明，回放仍检查原采集时间。上游需已有独立登记映射，按清册规范枚举提供实际观测。禁止把清册导出当作来源，禁止刷新历史记录的时间来通过校验。
+
+```jsonl
+{"inventory_id":7,"record_id":40,"collected_at":"2026-12-15T10:04:00Z","asset_id":"location:site","type":"location","name":"站点甲","status":"在用","kind":"站点","city":"示例市"}
+{"inventory_id":7,"record_id":41,"collected_at":"2026-12-15T10:04:00Z","asset_id":"host:one","type":"host","name":"一号","status":"在用","kind":"物理机","location_id":"location:rack"}
+{"inventory_id":7,"record_id":42,"collected_at":"2026-12-15T10:04:00Z","asset_id":"service:demo","type":"service","name":"演示服务","status":"在用","host_id":"host:one"}
+```
+
+### 比对与失败处理
+
+`asset_id` 和 `asset_type` 必须分别等于目标 ID 和类型，`facts` 中名称 `name` 和状态 `status` 必填。下表所有必填值和清册已记录的选填值均须非空且逐字一致。证据多报未登记的比对字段也拒绝。表外业务信息不在核实范围内。
+
+| 对象 | 另需的事实 | 已登记时一并比对 |
+| --- | --- | --- |
+| 站点 | `kind=站点`，右列至少一项 | `city`、`region`、`timezone` |
+| 主机 | `kind`、`location_id` | `parent_host_id`、`model` |
+| 服务 | `host_id` | `kind`、`deploy_method` |
+
+`observed_at` 取自 `collected_at`，使用 RFC 3339。以服务端时钟为准，最近 24 小时内且不得晚于当前时间或早于目标最近一次更新。来源引用限 `inventory:<清单编号>:<记录编号>` 或 `snapshot:<清单编号>:<记录编号>`，两个编号均为 1 至 18 位正整数。来源需能按编号、对象和时间追溯。审计保留主体及签发人、渠道、对象、基准版本、固定原因，`diff_json` 只含来源引用、采集及核实时间、比对一致的字段名和新版本。原始响应、观测值、授权和端点不进入审计。服务端校验事实与一致性，来源真实性依赖受信任的 write Agent 和独立清单。服务端不访问清单，不扫描、不远程执行、不增加调度。
+
+版本冲突（409）、证据过期（`stale_evidence`）、缺失（`missing_evidence`、`missing_facts`）、身份不符（`identity_mismatch`）和事实不符（`fact_mismatch`、`unexpected_facts`）均重新取最新对象和来源，禁止只换 rev 重放。每项至多三轮，轮间等待 100、200 毫秒。失败不写核实审计，结果留在本次输出。认证或权限不足（`permission_denied`、`source_denied`）、来源 HTTP 错误、格式错误与缺证均不列为断连。仅连续三轮连接失败且无可用替代记录的 ID 进入 `connection_help`。命令成功退出表示已生成报告，批次内仍可含未核实项。仅对该清单集中请求连接协助。
+
+### MCP 调用与隔离验证
+
+先检查 `tools/list`，只在服务端支持两个新工具且具有写入权限时执行。以下为一页一项的示例，提交时使用刚读取的版本与独立来源的当次观测。核实后用 `get_asset`、`get_changes` 和 `list_unverified` 回读。任何情况下都不回退到 `mark_verified` 或 `verify-batch`。
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"tools/list"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_unverified","arguments":{}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_asset","arguments":{"id":"service:demo"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"verify_evidence","arguments":{"id":"service:demo","rev":3,"evidence":{"asset_id":"service:demo","asset_type":"service","source_ref":"inventory:7:42","observed_at":"2026-12-15T10:04:00Z","facts":{"name":"演示服务","status":"在用","host_id":"host:one"}}}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"get_changes","arguments":{"object_id":"service:demo"}}}
+```
+
+无需真实资产或预置凭据。测试使用临时 SQLite、回环 HTTP 和临时 JSONL。混合批次覆盖 15 个目标，首次核实 7 个，保留 8 个，重复执行写入 0 个。游标测试边核实边翻页，检查 507 个目标没有遗漏。
+
+```sh
+go test -v -count=1 -run 'TestEvidence|TestToolsAndREST' ./cmd/rollbook ./internal/catalog ./internal/mcp
+```
+
+脱敏输出节选如下。
+
+```json
+{
+  "items": [
+    {"id":"service:conflict","rev":1,"outcome":"fact_mismatch","attempts":3},
+    {"id":"service:denied","rev":1,"outcome":"source_denied","attempts":1},
+    {"id":"service:offline","rev":1,"outcome":"unreachable","attempts":3},
+    {"id":"service:race","rev":3,"outcome":"verified","attempts":2},
+    {"id":"service:temporary","rev":2,"outcome":"verified","attempts":2}
+  ],
+  "verified": 7,
+  "connection_help": ["service:offline"]
+}
+```
 
 ## 页面
 

@@ -344,22 +344,26 @@ func (s Service) Keys(ctx context.Context, p Principal) ([]Key, error) {
 type Operation string
 
 const (
-	View          Operation = "view"
-	PutContext    Operation = "put_context"
-	RecordNote    Operation = "record_note"
-	ProposeChange Operation = "propose_change"
-	Update        Operation = "update"
-	MarkVerified  Operation = "mark_verified"
-	CheckVersions Operation = "check_versions"
-	Approve       Operation = "approve"
-	Reject        Operation = "reject"
-	Delete        Operation = "delete"
-	ManageKeys    Operation = "manage_keys"
-	Restore       Operation = "restore"
+	View           Operation = "view"
+	PutContext     Operation = "put_context"
+	RecordNote     Operation = "record_note"
+	ProposeChange  Operation = "propose_change"
+	Update         Operation = "update"
+	MarkVerified   Operation = "mark_verified"
+	VerifyEvidence Operation = "verify_evidence"
+	CheckVersions  Operation = "check_versions"
+	Approve        Operation = "approve"
+	Reject         Operation = "reject"
+	Delete         Operation = "delete"
+	ManageKeys     Operation = "manage_keys"
+	Restore        Operation = "restore"
 )
 
 func Authorize(p Principal, op Operation, ownerKeyID string) error {
 	if p.IsUser() {
+		if op == VerifyEvidence {
+			return ErrForbidden
+		}
 		return nil
 	}
 	if p.KeyID == "" {
@@ -376,7 +380,7 @@ func Authorize(p Principal, op Operation, ownerKeyID string) error {
 		if p.Level == Propose || p.Level == Write {
 			return nil
 		}
-	case Update, MarkVerified, CheckVersions:
+	case Update, MarkVerified, VerifyEvidence, CheckVersions:
 		if p.Level == Write {
 			return nil
 		}

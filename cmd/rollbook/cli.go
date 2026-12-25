@@ -23,8 +23,10 @@ import (
 )
 
 const cliHelp = `用法: rollbook [--profile 名称] [--output table|json|yaml] 命令 [参数]
-命令: login search monitors parts save-part move-parts plans change-plan get create update propose note changes topology site network versions verify
+命令: login search monitors parts save-part move-parts plans change-plan get create update propose note changes topology site network versions verify unverified verify-evidence
       context get|put export import template completion version mcp
+unverified 读取全部待核实资产 ID、类型与版本。
+verify-evidence [--inventory HTTPS地址] [--snapshot JSONL文件] 使用独立来源逐项核实，至少指定一个。
 JSON 对象可直接传入或使用 @文件名。运行 rollbook <命令> --help 查看此帮助。`
 
 type cliProfile struct{ URL, Key string }
@@ -111,6 +113,9 @@ func (r cliRunner) run(args []string) error {
 	base = strings.TrimRight(base, "/")
 	if key == "" {
 		return fmt.Errorf("配置 %q 缺少 key；运行 rollbook login --profile %s，或设置 ROLLBOOK_KEY", profile, profile)
+	}
+	if cmd == "unverified" || cmd == "verify-evidence" {
+		return r.verificationCommand(cmd, a, base, key, output)
 	}
 	if cmd == "mcp" {
 		if len(a) != 0 {
@@ -353,6 +358,12 @@ func writeCLIConfig(path string, c cliConfig) error {
 	}
 	return os.Rename(path+".tmp", path)
 }
+
+type cliResponseError struct {
+	status int
+	error
+}
+
 func (r cliRunner) request(method, target, key string, body []byte, ctype string) ([]byte, error) {
 	req, err := http.NewRequest(method, target, bytes.NewReader(body))
 	if err != nil {
@@ -375,7 +386,7 @@ func (r cliRunner) request(method, target, key string, body []byte, ctype string
 		return nil, err
 	}
 	if res.StatusCode >= 400 {
-		return nil, cliHTTPError(res.StatusCode, data)
+		return nil, &cliResponseError{res.StatusCode, cliHTTPError(res.StatusCode, data)}
 	}
 	return data, nil
 }
@@ -612,7 +623,7 @@ func makePatch(sets []string) (json.RawMessage, error) {
 	return b, nil
 }
 func completion(out io.Writer, shell string) error {
-	cmds := "login search monitors parts save-part move-parts plans change-plan get create update propose note changes topology site network versions verify context export import template completion version mcp help"
+	cmds := "login search monitors parts save-part move-parts plans change-plan get create update propose note changes topology site network versions verify unverified verify-evidence context export import template completion version mcp help"
 	var script string
 	switch shell {
 	case "bash":
