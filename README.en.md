@@ -2,6 +2,12 @@
 
 Rollbook is a self-hosted service and asset catalog for homes and small businesses. Run it on a trusted network. The UI follows the browser language until you select English or Chinese; that choice is saved in the browser. See the [Chinese README](README.md), [changelog](CHANGELOG.md), and [release checklist](docs/releasing.md).
 
+## v0.17.0 Batch asset verification with authorized evidence
+
+Trusted agents can verify sites, hosts and services in batches using an independent inventory or snapshot. Inspect the evidence summary in **Recent changes**. When a pending part move or hardware plan depends on the current host revision, Rollbook defers verification for that host so a person can still review the proposal. See [Batch verification by agents](#batch-verification-by-agents).
+
+**Tag pending.** See the [release notes](docs/release-notes-v0.17.0.md). There are no new database migrations since `v0.16.1`. Publishing does not upgrade existing instances automatically. Read [Upgrade and rollback](#upgrade-and-rollback) first.
+
 ## v0.16.1 Page layout and asset page reload fixes
 
 [v0.16.1 is available on GitHub](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.1). The [release notes](docs/release-notes-v0.16.1.md) list the fixes and [verified artifacts](docs/release-notes-v0.16.1.md#正式产物核验). A separate documentation PR adds the verification record to `main` after release. The tag stays unchanged. Publishing does not upgrade existing instances automatically.
@@ -175,11 +181,11 @@ Overview surfaces pending proposals, assets needing verification, and new upstre
 
 ## Install and version
 
-Download the amd64 or arm64 archive for Linux, macOS or Windows, `install.sh` and `SHA256SUMS` from the [v0.16.1 release](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.1). Hardware commands require a matching `v0.16.0+` CLI and server.
+Hardware commands require a matching `v0.16.0+` CLI and server. Batch verification with evidence requires a matching `v0.17.0+` CLI and server.
 
-All six archives and the installer passed [SHA-256 verification](docs/release-notes-v0.16.1.md#cli-与安装脚本). Check the files against that record before installing. Expect `rollbook version` to print `rollbook v0.16.1 (066b80a)`.
+**The release link and installation example apply only after publication.** Download the archive for your platform (Linux, macOS or Windows on amd64 or arm64), `install.sh` and `SHA256SUMS` from the [v0.17.0 release](https://github.com/CosmoGao/rollbook/releases/tag/v0.17.0). Before installing, check the verification record in the [release notes](docs/release-notes-v0.17.0.md) and verify the archive and script against `SHA256SUMS`. After installation, run `rollbook version` and check for `v0.17.0` and the short commit ID of the tagged commit.
 
-On Linux and macOS, run `ROLLBOOK_VERSION=v0.16.1 sh install.sh` to install under `~/.local/bin` or set `ROLLBOOK_INSTALL_DIR` to choose a destination. The script accepts only a version number. Omit the container image digest. On Windows, extract the matching archive. Installing the CLI replaces only the local binary and leaves the database unchanged. `rollbook version`, the sign-in screen, footer, `GET /api/version`, and MCP `initialize.serverInfo` report the same build version. The web UI shows the version for tagged builds and adds a short commit ID for main builds.
+On Linux and macOS, run `ROLLBOOK_VERSION=v0.17.0 sh install.sh` to install under `~/.local/bin` or set `ROLLBOOK_INSTALL_DIR` to choose a destination. The script accepts only a version number. Omit the container image digest. On Windows, extract the matching archive. Installing the CLI replaces only the local binary and leaves the database unchanged. `rollbook version`, the sign-in screen, footer, `GET /api/version`, and MCP `initialize.serverInfo` report the same build version. The web UI shows the version for tagged builds and adds a short commit ID for main builds.
 
 YAML backups use `schema_version: 1`; unsupported versions are rejected. Newer databases may not be readable by older binaries. Make a full file-level snapshot before upgrading. The CLI uses REST. Run `rollbook login` to enter a server URL and key without echoing the key; the profile is stored in the user config directory with mode `0600`. `rollbook --profile home login` creates another profile. `ROLLBOOK_URL` and `ROLLBOOK_KEY` override the chosen profile for a process. With no configured URL, it defaults to `http://127.0.0.1:8080`. `--output json|yaml|table` controls REST output; `export` always writes YAML. `rollbook completion bash|zsh|fish` generates shell completion.
 
@@ -212,9 +218,9 @@ Topology is also available through `GET /api/services/{id}/topology`, `GET /api/
 
 REST and MCP create/update accept English enum aliases such as `active` and `physical`, but responses and stored values remain Chinese for compatibility. REST errors honor `Accept-Language: en` or `X-Rollbook-Language: en` without changing codes or status. MCP also supports resources and prompts; inspect `tools/list` for schemas.
 
-## Batch verification by agents (development build)
+## Batch verification by agents
 
-Use matching development builds of the server and CLI. All key levels can list sites, hosts and services that have never been verified or were last verified over 30 days ago. Only a trusted agent with a `write` key can record a match. Keep `verify` for manual checks.
+Use a matching `v0.17.0+` CLI and server. All three key levels (`read`, `propose` and `write`) can list sites, hosts and services that have never been verified or were last verified over 30 days ago. Only a trusted agent with a `write` key can verify evidence. Web sessions cannot do this. No API key can approve proposals.
 
 ```sh
 rollbook unverified
@@ -222,9 +228,15 @@ rollbook verify-evidence --inventory https://inventory.example.invalid/records
 rollbook verify-evidence --snapshot observations.jsonl
 ```
 
-Choose an authorized inventory, a local JSONL snapshot, or both for fallback. The CLI reads the specified inventory via GET with an optional separate `ROLLBOOK_INVENTORY_TOKEN`. Each record must supply its own registered asset ID, observation time and facts. A match updates verification and revision metadata and appears in Recent changes. Unresolved conflicts, expired observations and missing evidence stay pending after rechecks. If a pending part move or hardware plan depends on the current host revision, verification for that host returns `pending_host_review`. Run again with fresh evidence after review. Request connectivity help only for the IDs in `connection_help`.
+Replace the example URL or file with an authorized, independent source. Choose either of the last two commands or specify both the online inventory and a fallback JSONL snapshot in one command. The CLI makes read-only GET requests using an optional, separate `ROLLBOOK_INVENTORY_TOKEN`. The source must supply the registered asset ID, facts and actual collection time. Observations must fall within the last 24 hours, no earlier than the object's `updated_at` and no later than the current time.
 
-MCP clients use `list_unverified`, `get_asset` and `verify_evidence`. Stop if these tools are unavailable. See the [input format, trust boundary and isolated example](docs/design.md#agent-证据核实). Run `go test -v -count=1 -run '^TestEvidenceMixedRun$' ./cmd/rollbook` without external accounts or inventory access.
+MCP clients first check `tools/list`, then use `list_unverified` to page through targets, `get_asset` to reread each object, `verify_evidence` to submit evidence and `get_changes` to inspect the audit trail. Verification requires `protocol=evidence-v1` and `can_verify=true` on every page. Stop if required MCP tools are missing. If an older server lacks verification capabilities, the CLI exits before collecting evidence or writing. Never fall back to the manual paths `verify`, `mark_verified` or `verify-batch`.
+
+- **A match** updates only verification and revision metadata. In **Changes & context → Recent changes** (`/changes`), the **Agent evidence check** entry shows a sanitized source reference, collection time, `base_rev → rev` and the names of matching fields.
+- **`pending_host_review`** means a pending part move or hardware plan (including a spare reservation) depends on the current host `rev`. Verification pauses for that host without changing its revision, recording a successful check or listing it in `connection_help`. Continue with other objects. After a person approves or rejects the proposal, collect fresh evidence on the next run.
+- **Review the report** by checking each `outcome`. For revision conflicts, expired observations or missing evidence, the CLI rereads the object and collects evidence again, up to three attempts per item. Unresolved items stay pending. Request connectivity help only for IDs in `connection_help` that were unreachable on all three attempts with no usable fallback.
+
+See the [input format and isolated example](docs/design.md#agent-证据核实) and [MCP steps](skills/rollbook/SKILL.md#agent-证据核实). Run `go test -v -count=1 -run '^TestEvidenceMixedRun$' ./cmd/rollbook` without external accounts or inventory access.
 
 ## From an empty catalog to the first query
 
@@ -278,10 +290,10 @@ For direct HTTP testing only on a trusted network, set `ROLLBOOK_BIND_ADDR` to t
 
 ### Upgrade and rollback
 
-For `v0.16.1`, pin the [multi-platform GHCR image](docs/release-notes-v0.16.1.md#容器镜像) to `ghcr.io/cosmogao/rollbook:v0.16.1@sha256:289651388355fa7f4d95d0d7a74b0d83f84cc7bceb7d476a4e10fb12aea4b192`.
+Wait for `v0.17.0` to be published and its artifacts verified. Then pin the GHCR image to the version and multi-platform index digest in the [release notes](docs/release-notes-v0.17.0.md). Pushing a tag only publishes images and the Release. Deployment is separate.
 
-- **`v0.16.0 → v0.16.1`** adds no database migrations. The SQLite schema stays at `022`. You still need to stop the service, take a cold snapshot and rehearse recovery as described below.
-- **`v0.15.0 → v0.16.x`** applies four irreversible, forward-only migrations on first startup (`018 → 022`). They run in order as `019_parts.sql`, `020_part_moves.sql`, `021_monitors.sql` (rebuilds `hosts` and runs `PRAGMA foreign_key_check` before commit) and `022_hardware_plans.sql`. Upgrades from older versions first apply any missing earlier migrations.
+- **`v0.16.x → v0.17.0`** adds no database migrations. The SQLite schema stays at `022`. You still need to stop the service, take a cold snapshot and rehearse recovery as described below.
+- **`v0.15.0 → v0.16.x+`**, including a direct upgrade to `v0.17.0`, applies four irreversible, forward-only migrations on first startup (`018 → 022`). They run in order as `019_parts.sql`, `020_part_moves.sql`, `021_monitors.sql` (rebuilds `hosts` and runs `PRAGMA foreign_key_check` before commit) and `022_hardware_plans.sql`. Upgrades from older versions first apply any missing earlier migrations.
 
 **Never open a database migrated to `022` with `v0.15.0` or an earlier image. Never let two versions share a database.**
 
@@ -300,11 +312,12 @@ printf '%s\n' "$snapshot"
 ```
 
 1. Check the file lists. Encrypt and retain both archives together with the original Compose configuration, `.env`, environment variables, `ROLLBOOK_AUTH_PEPPER` or the file referenced by `ROLLBOOK_AUTH_PEPPER_FILE`, the secrets volume and identity-provider key material. The supplied Compose file uses `secrets/auth_pepper` and does not automatically pass through provider environment variables. A `full` YAML backup excludes encrypted provider credentials saved in the UI and cannot replace the cold snapshot.
-2. Restore a copy in isolation. Check ownership, permissions and sign-in policy. Rehearse the upgrade with the verified, pinned target image. From `v0.16.0`, confirm the schema stays at `022`. From `v0.15.0`, rehearse `018 → 022`. Before and after the rehearsal, `PRAGMA integrity_check` should return `ok` and `PRAGMA foreign_key_check` should return no rows. Stop the upgrade if any check fails.
-3. After verification, set `ROLLBOOK_VERSION` in `.env` to the verified version and multi-platform image digest (`v0.16.1@sha256:289651388355fa7f4d95d0d7a74b0d83f84cc7bceb7d476a4e10fb12aea4b192`). Run `docker compose pull rollbook && docker compose up -d`. Check `docker compose ps`, `/healthz`, `/api/version`, web sign-in and existing assets. Avoid `main`, `latest` and `sha-*` in production. Pushing a tag only publishes images and the Release. Deployment is separate.
+2. Restore a copy in isolation. Check ownership, permissions and sign-in policy. Rehearse the upgrade with the verified, pinned target image. From `v0.16.x`, confirm the schema stays at `022`. From `v0.15.0`, rehearse `018 → 022`. Before and after the rehearsal, `PRAGMA integrity_check` should return `ok` and `PRAGMA foreign_key_check` should return no rows. Stop the upgrade if any check fails.
+3. After the rehearsal passes, set `ROLLBOOK_VERSION` in `.env` to `v0.17.0` followed by `@` and the verified multi-platform index digest, including its `sha256:` prefix. Run `docker compose pull rollbook && docker compose up -d`. Check `docker compose ps`, `/healthz`, `/api/version`, web sign-in, existing assets and the backup directory. Avoid `main`, `latest` and `sha-*` in production.
 
 **To roll back, stop the service and save the upgraded data separately.** Writes since the snapshot will not carry over automatically. Restore the pre-upgrade `/data` and `/backups` snapshots, configuration and keys as a set. Keep files from the newer database out of the restored volumes. Confirm the schema matches the original version, start the corresponding pinned official image and check health, version, sign-in and existing assets.
 
+- For [`v0.16.1`](docs/release-notes-v0.16.1.md#容器镜像) (`022`), use `ghcr.io/cosmogao/rollbook:v0.16.1@sha256:289651388355fa7f4d95d0d7a74b0d83f84cc7bceb7d476a4e10fb12aea4b192`.
 - For `v0.16.0` (`022`), use `ghcr.io/cosmogao/rollbook:v0.16.0@sha256:55388cc902970f6cde1fac6d486d0ab588222b94787793a2edc6252e6de98156`.
 - For `v0.15.0` (`018`), use `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`.
 

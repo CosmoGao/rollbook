@@ -2,6 +2,12 @@
 
 Rollbook 是面向家庭与小企业的自建服务和资产清册。请只在可信内网运行。英文说明见 [README.en.md](README.en.md)，版本变化见 [CHANGELOG.md](CHANGELOG.md)，发版检查见 [docs/releasing.md](docs/releasing.md)。
 
+## v0.17.0 Agent 按授权证据批量核实资产
+
+可信 Agent 可以从独立清单或快照取证，批量核实站点、主机和服务。在「最近变更」可查看比对依据。待审配件流转或硬件计划依赖主机当前版本时，系统暂缓该主机的核实，保留提议供人工审批。见[使用方法](#agent-批量核实资产)。
+
+**待打 tag**，详见[发布说明](docs/release-notes-v0.17.0.md)。相对 `v0.16.1` 无新增数据库迁移。发布不会自动升级现有实例，请先阅读[升级和回退](#升级和回退)。
+
 ## v0.16.1 页面布局与资产页刷新修复
 
 [v0.16.1 正式版](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.1) 已发布。[发布说明](docs/release-notes-v0.16.1.md) 包含修复清单和[产物核验记录](docs/release-notes-v0.16.1.md#正式产物核验)。核验记录通过独立文档 PR 补入后续 `main`，原标签保持不变。发布不会自动升级现有实例。
@@ -183,11 +189,11 @@ CLI 使用与服务端相同的 REST API。首次运行 `rollbook login`，依�
 
 ## 安装与版本
 
-从 [v0.16.1 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.1) 下载 Linux、macOS 或 Windows 的 amd64 或 arm64 归档、`install.sh` 与 `SHA256SUMS`。硬件命令需要配套的 `v0.16.0+` CLI 和服务端。
+硬件命令需要配套的 `v0.16.0+` CLI 和服务端，Agent 证据批量核实命令需要配套的 `v0.17.0+` CLI 和服务端。
 
-六个归档与安装脚本均已通过 [SHA-256 校验](docs/release-notes-v0.16.1.md#cli-与安装脚本)。安装前请按该记录核对下载文件。`rollbook version` 应输出 `rollbook v0.16.1 (066b80a)`。
+**Release 链接和安装示例待正式发布后生效。** 从 [v0.17.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.17.0) 下载对应平台的归档（Linux、macOS 或 Windows，amd64 或 arm64）、`install.sh` 与 `SHA256SUMS`。安装前对照[发布说明](docs/release-notes-v0.17.0.md)中的核验记录，用 `SHA256SUMS` 校验所用归档和脚本。安装后用 `rollbook version` 核对 `v0.17.0` 和标签对应的短提交号。
 
-Linux 和 macOS 用户可运行 `ROLLBOOK_VERSION=v0.16.1 sh install.sh`，默认安装到 `~/.local/bin`，可用 `ROLLBOOK_INSTALL_DIR` 调整目录。安装脚本只接受版本号，不要附加容器镜像摘要。Windows 用户请解压对应的归档。安装 CLI 只替换本机二进制，不更改数据库。`rollbook version`、网页登录页、登录后的页脚、`GET /api/version` 与 MCP `initialize.serverInfo` 使用同一构建版本。网页中 tag 显示版本号，main 显示版本号和短提交号。
+Linux 和 macOS 用户可运行 `ROLLBOOK_VERSION=v0.17.0 sh install.sh`，默认安装到 `~/.local/bin`，可用 `ROLLBOOK_INSTALL_DIR` 调整目录。安装脚本只接受版本号，不要附加容器镜像摘要。Windows 用户请解压对应的归档。安装 CLI 只替换本机二进制，不更改数据库。`rollbook version`、网页登录页、登录后的页脚、`GET /api/version` 与 MCP `initialize.serverInfo` 使用同一构建版本。网页中 tag 显示版本号，main 显示版本号和短提交号。
 
 YAML 备份当前使用 `schema_version: 1`。导入仅接受程序支持的 schema 版本；新版若提高 schema 版本，会先提供升级路径，不承诺新版 YAML 能由旧程序导入。数据库在启动时执行向前迁移；不承诺降级读取已迁移数据库，升级前须保留完整文件级快照。完整回退流程见下文“升级和回退”。
 
@@ -222,9 +228,9 @@ rollbook context put @context.json
 
 REST 和 MCP 创建、修改时接受 `active`、`physical` 等英文枚举别名，响应和存储仍使用中文规范值。REST 错误支持 `Accept-Language: en` 或 `X-Rollbook-Language: en`，错误码和状态码不变。MCP 还支持资源和提示，可通过 `tools/list` 查看工具参数。
 
-## Agent 批量核实资产（开发版）
+## Agent 批量核实资产
 
-用同一开发版的 CLI 和服务端运行。三档 Key 均可列出未核实或上次核实超过 30 天的站点、主机和服务。只有可信 Agent 的 `write` Key 可按证据核实，现有 `verify` 供人工核实使用。
+使用配套的 `v0.17.0+` CLI 和服务端。`read`、`propose`、`write` 三档 Key 均可列出未核实或上次核实超过 30 天的站点、主机和服务。仅可信 Agent 的 `write` Key 可按证据核实，网页会话无此权限。任何 Key 均不能代批。
 
 ```sh
 rollbook unverified
@@ -232,9 +238,15 @@ rollbook verify-evidence --inventory https://inventory.example.invalid/records
 rollbook verify-evidence --snapshot observations.jsonl
 ```
 
-后两条按授权来源选用，也可同时指定在线清单和备用快照。CLI 对指定清单发起只读 GET，可从独立的 `ROLLBOOK_INVENTORY_TOKEN` 读取其授权。来源必须自带登记 ID、观测时间与事实。核实仅更新核实及修订元数据，审计可在「最近变更」回读。冲突、过期或缺证由 Agent 复查，仍不确定的保留待办。若待审配件流转或硬件计划依赖主机当前版本，`pending_host_review` 表示该主机暂缓核实，提议处理后重新取证再运行。只汇总 `connection_help` 中持续断连的对象请求连接协助。
+将示例地址或文件换成已授权的独立来源。后两条按需选用，也可在同一命令中同时指定在线清单和备用 JSONL 快照。CLI 通过只读 GET 查询清单，可用独立的 `ROLLBOOK_INVENTORY_TOKEN` 授权。来源须提供登记 ID、事实和实际采集时间。观测须在最近 24 小时内，不早于对象的 `updated_at`，也不能来自未来。
 
-MCP 使用 `list_unverified`、`get_asset` 和 `verify_evidence`。缺少能力时停止。见[数据格式、权限边界与隔离回放](docs/design.md#agent-证据核实)。可直接运行 `go test -v -count=1 -run '^TestEvidenceMixedRun$' ./cmd/rollbook`，无需外部清单或账号。
+MCP 客户端先用 `tools/list` 确认工具可用，再用 `list_unverified` 翻页、`get_asset` 重读对象、`verify_evidence` 提交证据、`get_changes` 回读审计。证据核实要求每页均有 `protocol=evidence-v1` 和 `can_verify=true`。MCP 缺少必要工具时应停止。旧版服务端缺少证据核实能力时，CLI 会在取证和写入前退出。不要改用人工核实入口 `verify`、`mark_verified` 或 `verify-batch` 自动标记。
+
+- **核实成功**只更新核实及修订元数据。在「变更与上下文 → 最近变更」（`/changes`）查看「Agent 证据核实」的脱敏来源引用、采集时间、`base_rev → rev` 和比对一致的字段名。
+- **`pending_host_review`** 表示待审配件流转或硬件计划（含备件预留）依赖主机当前 `rev`。该主机暂缓核实，版本不变，不写成功审计，不列入 `connection_help`。继续处理其他对象，待人工批准或驳回后，下次运行重新取证。
+- **复查报告**时逐项查看 `outcome`。版本冲突、证据过期或缺失时，CLI 重读对象并重新取证，每项最多三轮。未解决的保留待办。只对 `connection_help` 中连续三轮断连且无可用替代记录的对象请求连接协助。
+
+详见[数据格式与隔离回放](docs/design.md#agent-证据核实)和 [MCP 操作步骤](skills/rollbook/SKILL.md#agent-证据核实)。可直接运行 `go test -v -count=1 -run '^TestEvidenceMixedRun$' ./cmd/rollbook`，无需外部清单或账号。
 
 ## 从空库到第一次查询
 
@@ -304,10 +316,10 @@ docker compose exec rollbook rollbook bootstrap-user owner
 
 ### 升级和回退
 
-升级至 `v0.16.1` 时，固定 [GHCR 多架构镜像](docs/release-notes-v0.16.1.md#容器镜像) `ghcr.io/cosmogao/rollbook:v0.16.1@sha256:289651388355fa7f4d95d0d7a74b0d83f84cc7bceb7d476a4e10fb12aea4b192`。
+请等 `v0.17.0` 正式发布并完成产物核验后，再按[发布说明](docs/release-notes-v0.17.0.md)固定 GHCR 多架构镜像的版本和 index 摘要。推送 tag 只发布镜像和 Release，不会自动部署。
 
-- **`v0.16.0 → v0.16.1`** 无新增数据库迁移，SQLite 数据库版本保持 `022`。仍须按下文停服冷备并演练恢复。
-- **`v0.15.0 → v0.16.x`** 首次启动依次执行四个不可逆的前向迁移（`018 → 022`），分别是 `019_parts.sql`、`020_part_moves.sql`、`021_monitors.sql`（重建 `hosts`，提交前执行 `PRAGMA foreign_key_check`）和 `022_hardware_plans.sql`。从更早版本升级时还会先补齐缺失的迁移。
+- **`v0.16.x → v0.17.0`** 无新增数据库迁移，SQLite 数据库版本保持 `022`。仍须按下文停服冷备并演练恢复。
+- **`v0.15.0 → v0.16.x+`**（含直接升级至 `v0.17.0`）首次启动依次执行四个不可逆的前向迁移（`018 → 022`），分别是 `019_parts.sql`、`020_part_moves.sql`、`021_monitors.sql`（重建 `hosts`，提交前执行 `PRAGMA foreign_key_check`）和 `022_hardware_plans.sql`。从更早版本升级时还会先补齐缺失的迁移。
 
 **禁止用 `v0.15.0` 或更早镜像打开已迁移至 `022` 的数据库，也不要让新旧版本共用同一库。**
 
@@ -326,11 +338,12 @@ printf '%s\n' "$snapshot"
 ```
 
 1. 复核清单。将两卷归档、原 Compose 配置、`.env`、环境变量、`ROLLBOOK_AUTH_PEPPER` 或 `ROLLBOOK_AUTH_PEPPER_FILE` 指向的文件、密钥卷和身份源密钥材料成套加密保存。默认 Compose 使用 `secrets/auth_pepper`，不会自动转发身份源环境变量。`full` YAML 不含页面加密保存的身份源凭据，不能替代冷快照。
-2. 在隔离环境恢复副本，检查属主、权限和登录策略。用已核验的目标固定镜像演练升级。从 `v0.16.0` 升级应保持 `022`，从 `v0.15.0` 升级须演练 `018 → 022`。演练前后均应满足 `PRAGMA integrity_check` 返回 `ok`、`PRAGMA foreign_key_check` 无结果。任一检查失败即停止升级。
-3. 验证通过后将 `.env` 中的 `ROLLBOOK_VERSION` 设为已核验的版本号和多架构镜像摘要（`v0.16.1@sha256:289651388355fa7f4d95d0d7a74b0d83f84cc7bceb7d476a4e10fb12aea4b192`），执行 `docker compose pull rollbook && docker compose up -d`。核对 `docker compose ps`、`/healthz`、`/api/version`、网页登录和存量资产。生产环境不用 `main`、`latest` 或 `sha-*`。推 tag 只发布镜像和 Release，不会自动部署。
+2. 在隔离环境恢复副本，检查属主、权限和登录策略。用已核验的目标固定镜像演练升级。从 `v0.16.x` 升级应保持 `022`，从 `v0.15.0` 升级须演练 `018 → 022`。演练前后均应满足 `PRAGMA integrity_check` 返回 `ok`、`PRAGMA foreign_key_check` 无结果。任一检查失败即停止升级。
+3. 演练通过后，将 `.env` 中的 `ROLLBOOK_VERSION` 设为已核验的 `v0.17.0` 版本号和多架构 index 摘要（以 `@` 连接，保留摘要的 `sha256:` 前缀）。执行 `docker compose pull rollbook && docker compose up -d`。核对 `docker compose ps`、`/healthz`、`/api/version`、网页登录、存量资产和备份目录。生产环境不用 `main`、`latest` 或 `sha-*`。
 
 **回退时先停服并另存升级后的数据。** 快照之后的写入不会自动保留。成套恢复升级前的 `/data` 和 `/backups` 冷快照、原配置与密钥，避免混入新库文件。按升级前的版本核对数据库，启动对应的官方固定镜像，再复核健康、版本、登录和存量资产。
 
+- 回退至 [`v0.16.1`](docs/release-notes-v0.16.1.md#容器镜像)（`022`）使用 `ghcr.io/cosmogao/rollbook:v0.16.1@sha256:289651388355fa7f4d95d0d7a74b0d83f84cc7bceb7d476a4e10fb12aea4b192`。
 - 回退至 `v0.16.0`（`022`）使用 `ghcr.io/cosmogao/rollbook:v0.16.0@sha256:55388cc902970f6cde1fac6d486d0ab588222b94787793a2edc6252e6de98156`。
 - 回退至 `v0.15.0`（`018`）使用 `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`。
 

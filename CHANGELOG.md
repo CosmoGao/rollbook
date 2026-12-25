@@ -2,6 +2,29 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 分类，依据各 Release、tag 区间和已合并 PR 编写。公开 Release 从 v0.3.0 开始；另有 `v0.0.1` tag，但无对应 Release。未发现 v0.1.0、v0.2.0 的发布证据，不为其编造条目。
 
+## [v0.17.0](https://github.com/CosmoGao/rollbook/releases/tag/v0.17.0)
+
+**待打 tag。** Release 链接在正式发布后生效。标签指向的提交、GHCR 多架构镜像摘要和 CLI 校验和将在产物核验后通过独立 PR 补入[发布说明](docs/release-notes-v0.17.0.md)。推送 tag 仅发布镜像与 Release，不会自动升级现有实例。
+
+`v0.16.1..main` 中，[#98](https://github.com/CosmoGao/rollbook/pull/98)（`f82d899`）仅回写 `v0.16.1` 正式产物证据。本发布文档 PR 仅归档 `v0.17.0` 文档，两者均不计入本版功能或修复。
+
+### 新增
+
+- [#99](https://github.com/CosmoGao/rollbook/pull/99)（`90b5d77`）**分页查询待核实资产**。REST `GET /api/assets/unverified?after=...`、MCP `list_unverified` 和 CLI `rollbook unverified` 按 ID 游标读取全部未核实或上次核实已超过 30 天的站点、主机和服务。每页最多 100 项，避免 500 条截断和边核实边翻页时漏项。网页不带 `after` 仍能全量读取。REST 路径逐段解码，区分 ID 中的斜杠与字面量 `%2F`。
+- **按独立证据批量核实**。REST `POST /api/assets/{id}/verify-evidence`、MCP `verify_evidence` 和 CLI `rollbook verify-evidence [--inventory HTTPS地址] [--snapshot JSONL文件]` 仅允许 `write` 级 Agent Key 执行证据核实。`read`、`propose` 不提权，任何 Key 均不能代批。`verify`、`mark_verified` 和 `verify-batch` 保留人工核实路径，拒绝夹带 `evidence`。
+  - 服务端在同一事务内复核目标 ID、类型、`rev`、已登记的规范事实与来源引用（`^(inventory|snapshot):<id>:<id>$`，两个 `<id>` 分别代表清单编号和记录编号，均为 1 至 18 位正整数）。观测时间须在最近 24 小时内，不早于对象 `updated_at`，也不晚于服务端当前时间。
+  - CLI 至少选用一个授权来源，可用独立只读清单（可选 `ROLLBOOK_INVENTORY_TOKEN`）和本地 JSONL 备用快照。每项最多尝试三轮，仅将持续断连且没有可用替代记录的对象汇总到 `connection_help`。
+- [#100](https://github.com/CosmoGao/rollbook/pull/100)（`07a6fce`）**保护待审硬件提议**。待审配件流转 `move_parts` 或硬件计划 `change_plan`（含备件预留）依赖主机当前 `rev` 时，服务端在证据核实事务内暂缓该主机，返回 `409 pending_host_review`。主机不升 `rev`，不写成功审计，不列入 `connection_help`，其余对象继续处理。待人工批准或驳回后，下次运行重读版本并重新取证。
+- **网页可回读核实依据**。`/changes` 将 `verify_evidence` 显示为「Agent 证据核实」或 “Agent evidence check”，列出脱敏来源引用、采集时间、`base_rev → rev` 和比对一致的字段名。凭据和原始响应不入库。功能 PR 同步更新了内嵌 `web/dist/`、[设计文档](docs/design.md#agent-证据核实)、[Agent Skill](skills/rollbook/SKILL.md#agent-证据核实) 和[中文](README.md#agent-批量核实资产)、[英文](README.en.md#batch-verification-by-agents) README。
+
+### 升级与回退
+
+相对 `v0.16.1` **无新增数据库迁移**，最新迁移仍为 `022_hardware_plans.sql`。用户认证流程、pepper 与密钥方案、审批权限均未改变。从 `v0.15.0` 或更早版本跨版升级仍会执行 `018 → 022` 的四个不可逆前向迁移。**禁止用 `v0.15.0` 或更早镜像打开已迁移至 `022` 的数据库。**
+
+- Agent 证据核实需要配套的 `v0.17.0+` CLI 与服务端。旧版服务端缺少 `evidence-v1` 能力时，CLI 在取证和写入前停止。
+- 升级前停服并确认写入已停止。对完整 `/data`（含 SQLite 主库及现存的 `-wal`、`-shm`）与独立 `/backups` 做文件级冷快照，成套保留原配置、`.env`、`ROLLBOOK_AUTH_PEPPER` 或 `ROLLBOOK_AUTH_PEPPER_FILE` 指向的文件及身份源密钥材料，在隔离环境验证恢复。`full` YAML 不含页面加密保存的身份源凭据，不能替代冷快照。
+- [回退至 `v0.16.1`](docs/release-notes-v0.17.0.md#回退到-v0161) 时先停服并另存升级后数据，成套恢复升级前的冷快照、配置与密钥，再启动官方固定镜像 `ghcr.io/cosmogao/rollbook:v0.16.1@sha256:289651388355fa7f4d95d0d7a74b0d83f84cc7bceb7d476a4e10fb12aea4b192`。
+
 ## [v0.16.1](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.1)
 
 正式附注标签（annotated tag）`v0.16.1` 的对象 SHA 为 `09eff0550c7a38af625ba3aaa8158e1d77f51357`，解引用至 [`066b80a46c7829e840482324e415e0cb96e478e4`](https://github.com/CosmoGao/rollbook/commit/066b80a46c7829e840482324e415e0cb96e478e4)。[Build #51708496714](https://github.com/CosmoGao/rollbook/actions/runs/51708496714) 的 `test` 和 `publish` 均通过。[发布说明与核验记录](docs/release-notes-v0.16.1.md) 通过独立文档 PR 补入后续 `main`，原标签保持不变。推送标签仅发布镜像与 Release，不会自动升级现有实例。
