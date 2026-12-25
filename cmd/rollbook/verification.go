@@ -130,7 +130,7 @@ func (r cliRunner) verifyTargets(base, key string, targets []catalog.Verificatio
 			switch outcome {
 			case "verified":
 				report.Verified++
-			case "already_verified", "permission_denied", "source_denied", "not_found":
+			case "already_verified", "permission_denied", "source_denied", "not_found", string(catalog.ErrPendingHostReview):
 			default:
 				if attempt < verificationAttempts {
 					retry = append(retry, i)
@@ -191,6 +191,9 @@ func verificationFailure(err error) string {
 		case 404:
 			return "not_found"
 		case 409:
+			if res.code == string(catalog.ErrPendingHostReview) {
+				return res.code
+			}
 			return "revision_conflict"
 		case 422:
 			return "evidence_rejected"

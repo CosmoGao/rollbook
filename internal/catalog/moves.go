@@ -32,7 +32,7 @@ type MoveBatch struct {
 }
 
 // 流转提议的主对象可能是配件。按 host_revs 的键查找全部来源、目标和退役设备。
-const pendingMoveHosts = `SELECT c.id AS change_id, h.key AS host_id
+const pendingMoveHosts = `SELECT c.id AS change_id, h.key AS host_id, h.value AS host_rev
  FROM changes c CROSS JOIN json_each(c.diff_json,'$.host_revs') h
  WHERE c.action='move_parts' AND c.state='待确认'`
 

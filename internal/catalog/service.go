@@ -956,6 +956,11 @@ func (s Service) verify(ctx context.Context, p auth.Principal, id string, rev in
 		if err != nil {
 			return Object{}, err
 		}
+		if o.Type == "host" {
+			if err := checkHostReview(ctx, tx, o); err != nil {
+				return Object{}, err
+			}
+		}
 		action = "verify_evidence"
 		diff["source_ref"] = evidence.SourceRef
 		diff["observed_at"] = evidence.ObservedAt.UTC()

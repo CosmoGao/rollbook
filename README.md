@@ -232,7 +232,7 @@ rollbook verify-evidence --inventory https://inventory.example.invalid/records
 rollbook verify-evidence --snapshot observations.jsonl
 ```
 
-后两条按授权来源选用，也可同时指定在线清单和备用快照。CLI 对指定清单发起只读 GET，可从独立的 `ROLLBOOK_INVENTORY_TOKEN` 读取其授权。来源必须自带登记 ID、观测时间与事实。核实仅更新核实及修订元数据，审计可在「最近变更」回读。冲突、过期或缺证由 Agent 复查，仍不确定的保留待办。只汇总 `connection_help` 中持续断连的对象请求连接协助。
+后两条按授权来源选用，也可同时指定在线清单和备用快照。CLI 对指定清单发起只读 GET，可从独立的 `ROLLBOOK_INVENTORY_TOKEN` 读取其授权。来源必须自带登记 ID、观测时间与事实。核实仅更新核实及修订元数据，审计可在「最近变更」回读。冲突、过期或缺证由 Agent 复查，仍不确定的保留待办。若待审配件流转或硬件计划依赖主机当前版本，`pending_host_review` 表示该主机暂缓核实，提议处理后重新取证再运行。只汇总 `connection_help` 中持续断连的对象请求连接协助。
 
 MCP 使用 `list_unverified`、`get_asset` 和 `verify_evidence`。缺少能力时停止。见[数据格式、权限边界与隔离回放](docs/design.md#agent-证据核实)。可直接运行 `go test -v -count=1 -run '^TestEvidenceMixedRun$' ./cmd/rollbook`，无需外部清单或账号。
 

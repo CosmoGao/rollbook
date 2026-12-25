@@ -91,6 +91,10 @@ var errorMessages = map[string][2]string{
 	"invalid": {"输入无效", "Invalid input"}, "not_found": {"未找到", "Not found"},
 	"public_origin_mismatch": {"公开地址与请求来源不符；请检查可信代理转发的 Host、Proto 和 Port", "Public origin differs from the request origin; check trusted proxy Host, Proto, and Port headers"},
 	"internal":               {"服务器内部错误", "Internal error"}, "method_not_allowed": {"不支持此请求方法", "Method not allowed"},
+	string(catalog.ErrPendingHostReview): {
+		"待审配件流转或硬件计划依赖当前主机版本，审批结束后再读取主机并重新取证",
+		"A pending part move or hardware plan depends on this host revision. Read the host and collect fresh evidence after review.",
+	},
 }
 var reasonMessages = map[string]string{
 	"槽位已被占用，请核对设备和槽位":         "Slot occupied. Check the device and slot",

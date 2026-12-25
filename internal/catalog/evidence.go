@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"context"
+	"database/sql"
 	"regexp"
 	"strings"
 	"time"
@@ -23,6 +25,26 @@ var evidenceRef = regexp.MustCompile(EvidenceRefPattern)
 type EvidenceError string
 
 func (e EvidenceError) Error() string { return string(e) }
+
+const ErrPendingHostReview EvidenceError = "pending_host_review"
+
+// 流转和计划审批严格核对主机版本。只保护仍被待审提议引用的当前版本。
+func checkHostReview(ctx context.Context, tx *sql.Tx, host Object) error {
+	var pending bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(
+ SELECT 1 FROM (`+pendingMoveHosts+`) WHERE host_id=?1 AND host_rev=?2
+ UNION ALL
+ SELECT 1 FROM changes WHERE action='change_plan' AND state='待确认'
+ AND diff_json->>'host_id'=?1 AND diff_json->>'host_rev'=?2
+ )`, host.ID, host.Rev).Scan(&pending)
+	if err != nil {
+		return err
+	}
+	if pending {
+		return ErrPendingHostReview
+	}
+	return nil
+}
 
 // VerificationDue 用于重读时排除已由其他操作者核实的对象。
 func (o Object) VerificationDue(now time.Time) bool {

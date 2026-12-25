@@ -264,6 +264,90 @@ func TestEvidenceMixedRun(t *testing.T) {
 	}
 }
 
+func TestEvidencePendingHostBatch(t *testing.T) {
+	ctx, dir := t.Context(), t.TempDir()
+	engine, user, keys := evidenceFixture(t)
+	s := engine.Catalog
+	for _, o := range []catalog.Object{
+		{ID: "location:site", Type: "location", Name: "站点", Fields: map[string]any{"kind": "站点", "city": "示例市"}},
+		{ID: "host:a", Type: "host", Name: "甲", Fields: map[string]any{"kind": "NAS", "location_id": "location:site"}},
+		{ID: "host:b", Type: "host", Name: "乙", Fields: map[string]any{"kind": "NAS", "location_id": "location:site"}},
+		{ID: "service:demo", Type: "service", Name: "演示", Fields: map[string]any{"host_id": "host:a"}},
+	} {
+		if _, err := s.Store.Create(ctx, o, "seed"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 超过 30 天仍需核实，暂缓期间也应保留上次核实信息。
+	previous := time.Now().UTC().Add(-31 * 24 * time.Hour)
+	if _, err := s.Store.DB.ExecContext(ctx, "UPDATE objects SET verified_at=?,verified_by='owner' WHERE id='host:a'", previous.Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	plan := []byte(`{"action":"save","rev":0,"host_id":"host:a","host_rev":1,"plan":{"category":"memory","planned_on":"2027-01-01","target_qty":2}}`)
+	proposal, err := s.ChangePlan(ctx, user, plan, "扩容", "web", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := httptest.NewServer(handler(engine))
+	defer api.Close()
+	t.Setenv("ROLLBOOK_URL", api.URL)
+	snapshot := filepath.Join(dir, "observations.jsonl")
+	args := []string{"verify-evidence", "--snapshot", snapshot}
+	var out bytes.Buffer
+	runner := cliRunner{out: &out, configPath: filepath.Join(dir, "missing.toml")}
+	for _, level := range []auth.Level{auth.Read, auth.Propose} {
+		t.Setenv("ROLLBOOK_KEY", keys[level])
+		if err := runner.run(args); err == nil || !strings.Contains(err.Error(), "权限不足") {
+			t.Fatal(level, err)
+		}
+	}
+	t.Setenv("ROLLBOOK_KEY", keys[auth.Write])
+	run := func() verificationReport {
+		t.Helper()
+		rows := fmt.Sprintf(`{"inventory_id":1,"record_id":1,"collected_at":"%[1]s","asset_id":"host:a","type":"host","name":"甲","status":"在用","kind":"NAS","location_id":"location:site"}
+{"inventory_id":1,"record_id":2,"collected_at":"%[1]s","asset_id":"host:b","type":"host","name":"乙","status":"在用","kind":"NAS","location_id":"location:site"}
+{"inventory_id":1,"record_id":3,"collected_at":"%[1]s","asset_id":"location:site","type":"location","name":"站点","status":"在用","kind":"站点","city":"示例市"}
+{"inventory_id":1,"record_id":4,"collected_at":"%[1]s","asset_id":"service:demo","type":"service","name":"演示","status":"在用","host_id":"host:a"}`, time.Now().UTC().Format(time.RFC3339Nano))
+		if err := os.WriteFile(snapshot, []byte(rows), 0600); err != nil {
+			t.Fatal(err)
+		}
+		out.Reset()
+		if err := runner.run(args); err != nil {
+			t.Fatal(err)
+		}
+		var report verificationReport
+		if json.Unmarshal(out.Bytes(), &report) != nil || len(report.ConnectionHelp) != 0 {
+			t.Fatal(out.String())
+		}
+		return report
+	}
+	report := run()
+	if len(report.Items) != 4 || report.Verified != 3 || report.Items[0] != (verificationItem{ID: "host:a", Rev: 1, Outcome: "pending_host_review", Attempts: 1}) {
+		t.Fatal(report)
+	}
+	q := catalog.Query{Service: s}
+	left, err := q.Unverified(ctx, user)
+	if err != nil || len(left) != 1 || left[0].ID != "host:a" || left[0].Rev != 1 ||
+		left[0].VerifiedAt == nil || !left[0].VerifiedAt.Equal(previous) || left[0].VerifiedBy != "owner" {
+		t.Fatal(left, err)
+	}
+	if _, err := s.Review(ctx, user, proposal.(map[string]string)["id"], false); err != nil {
+		t.Fatal(err)
+	}
+	if report := run(); len(report.Items) != 1 || report.Verified != 1 || report.Items[0] != (verificationItem{ID: "host:a", Rev: 2, Outcome: "verified", Attempts: 1}) {
+		t.Fatal(report)
+	}
+	if report := run(); len(report.Items) != 0 || report.Verified != 0 {
+		t.Fatal(report)
+	}
+	for _, item := range report.Items {
+		changes, err := q.Changes(ctx, user, item.ID, "已生效")
+		if err != nil || len(changes) != 1 || changes[0].Fields["action"] != "verify_evidence" || changes[0].Fields["base_rev"] != int64(1) {
+			t.Fatal(item.ID, changes, err)
+		}
+	}
+}
+
 func TestEvidenceInterruptedBodyAndAmbiguousSnapshot(t *testing.T) {
 	ctx, dir := t.Context(), t.TempDir()
 	engine, user, keys := evidenceFixture(t)
