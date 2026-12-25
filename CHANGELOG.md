@@ -2,6 +2,25 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 分类，依据各 Release、tag 区间和已合并 PR 编写。公开 Release 从 v0.3.0 开始；另有 `v0.0.1` tag，但无对应 Release。未发现 v0.1.0、v0.2.0 的发布证据，不为其编造条目。
 
+## [v0.16.1](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.1)
+
+**待打 tag。** Release 链接将在正式发布后生效。推送 tag 仅发布镜像与 Release，不会自动升级现有实例。发布并核验产物后，将通过独立 PR 在[发布说明](docs/release-notes-v0.16.1.md)中补录 tag 指向的提交、GHCR 镜像摘要和 CLI 校验和。
+
+`v0.16.0..main` 中仅 [#96](https://github.com/CosmoGao/rollbook/pull/96)（`a5a9bc3`）包含本版修复。[#95](https://github.com/CosmoGao/rollbook/pull/95)（`58ff8aa`）仅回写 `v0.16.0` 正式产物证据，本 PR 仅归档发布文档，两者均不计入本版功能或修复。
+
+### 修复
+
+- **宽屏下各页主栏统一居中**，共用 `#view-root.content-inner` 容器，按 `--content-max` 限宽。详情页的基本字段、变更记录不再偏左，各页左右边距一致。
+- **窄屏下长名称可换行，页签和筛选栏随宽度重排**，避免横向溢出。隐藏表头与读屏提示留在主滚动区内，滚到底后顶栏与侧栏保持固定。将字段样式限定到 `.kv > span`，恢复字段值颜色并对齐标签与值的基线。页签通过 `scroll-margin` 为焦点框留出空间，矮视口下也能用 Tab 到达编辑弹窗的末项、取消和保存按钮。
+- **直接打开或刷新资产页不再返回 404**。`/assets/sites`、`/assets/services`、`/assets/networks` 与原有的 `/assets/hosts` 均进入对应列表。未知静态资源仍返回 404。该修复同步更新了内嵌的 `web/dist/`，并补充了路由单测和浏览器回归测试。
+
+### 升级与回退
+
+相对 `v0.16.0` **无新增数据库迁移**，最新迁移仍为 `022_hardware_plans.sql`。REST、MCP、CLI 协议、权限模型、认证流程和密钥方案均未改变。从 `v0.15.0` 或更早版本跨版升级仍须执行 `018 → 022` 的四个不可逆前向迁移。**禁止用 `v0.15.0` 或更早镜像打开已迁移至 `022` 的数据库。**
+
+- 升级前停服，确认写入已停止。对完整 `/data`（含 SQLite 主库及现存的 `-wal`、`-shm`）和独立 `/backups` 做文件级冷快照，成套保留原配置、`.env`、`ROLLBOOK_AUTH_PEPPER` 或 `ROLLBOOK_AUTH_PEPPER_FILE` 指向的文件及身份源密钥材料，在隔离环境验证恢复。`full` YAML 不含页面加密保存的身份源凭据，不能替代冷快照。
+- [回退至 `v0.16.0`](README.md#升级和回退) 时先停服并另存升级后数据，成套恢复升级前的冷快照、配置与密钥，再启动官方固定镜像 `ghcr.io/cosmogao/rollbook:v0.16.0@sha256:55388cc902970f6cde1fac6d486d0ab588222b94787793a2edc6252e6de98156`。
+
 ## [v0.16.0](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.0)
 
 本版覆盖 `v0.15.0..v0.16.0` 的六个 PR。[#89](https://github.com/CosmoGao/rollbook/pull/89) 仅回写上一版产物证据，[#94](https://github.com/CosmoGao/rollbook/pull/94) 归档本版发布文档。四项功能见下文。

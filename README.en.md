@@ -2,6 +2,16 @@
 
 Rollbook is a self-hosted service and asset catalog for homes and small businesses. Run it on a trusted network. The UI follows the browser language until you select English or Chinese; that choice is saved in the browser. See the [Chinese README](README.md), [changelog](CHANGELOG.md), and [release checklist](docs/releasing.md).
 
+## v0.16.1 Page layout and asset page reload fixes
+
+**Tag pending.** See the [release notes](docs/release-notes-v0.16.1.md). Publishing the release does not upgrade existing instances automatically.
+
+- On wide screens, each page centers its main column. On asset detail pages, **Core fields** and **Change history** now line up with the other sections.
+- On narrow screens, long names wrap and tabs and filters reflow. The top bar and sidebar stay in place when you reach the bottom of the main column. Tab focus rings remain fully visible. Even in short windows, you can press Tab to reach Save and Cancel in the edit dialog.
+- You can now open or reload **Sites**, **Services** and **Networks** directly, just like **Devices & hosts**. Unknown static assets still return 404.
+
+There are no new database migrations or changes to REST, MCP, CLI, permissions, authentication or key management since `v0.16.0`. Stop the service and take a cold snapshot before upgrading. See [Upgrade and rollback](#upgrade-and-rollback).
+
 ## v0.16.0 Hardware management
 
 Track each unit from purchase through installation and retirement, then use available stock to estimate what to buy for an upgrade. See the [release notes](docs/release-notes-v0.16.0.md) for release status. Read [Upgrade and rollback](#upgrade-and-rollback) before migrating from `v0.15.0`. The four migrations are irreversible.
@@ -92,7 +102,7 @@ Compared with `v0.11.0`, there is no new database migration or key scheme change
 
 This version is officially published: [v0.11.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.11.0). Publishing an image and CLI does not upgrade an existing instance.
 
-The desktop HEADER `form.top-search`, narrow-screen `form.mobile-search`, and `header.topbar label.theme-control` now draw one border and a focus indicator aligned with the outer control. Inner inputs, buttons, and the select no longer draw a complete duplicate border or offset focus ring. Ctrl/⌘+K, search submission, theme selection, and browser persistence keep their behavior. See the [HEADER control verification](docs/HEADER-CONTROLS-VERIFICATION.md) for the exact controls and screenshots.
+`v0.11.0` fixed duplicate borders and misaligned focus rings on the search and theme controls in the top bar. It preserved Ctrl/⌘+K, search submission and saved theme preferences. See [HEADER control verification](docs/HEADER-CONTROLS-VERIFICATION.md) for historical screenshots and [Web UI](#web-ui) for the current controls.
 
 System authentication settings (local sign-in, LDAP, OIDC, Feishu, accounts and bindings, and authentication audit) support deep links, reload, and browser history, and are now unified alongside Backup and Restore under System Settings (`/settings`, using `?section=ldap|oidc|feishu|accounts|audit|backup`); Personal Settings (`/settings/personal`) remains separate. Unsaved edits are guarded when changing sections or leaving; each provider saves independently. Page credentials are write-only. If any provider-specific environment variable or `_FILE` variant exists, the startup environment owns the whole provider and the page is read-only; removing it requires a restart to change sources. A connection test is not a real external sign-in. Check a real test sign-in and the local recovery command before disabling local sign-in, as explained in [external sign-in setup](docs/external-auth.md). Real LDAP, OIDC, and Feishu IdPs have not been integration tested. Every signed-in web user still has full management rights; no site-wide RBAC or group mapping was added.
 
@@ -116,7 +126,7 @@ LDAP/LDAPS, generic OIDC, and independent Feishu OAuth sign-in can be enabled se
 
 The top-right avatar is the account entry on desktop and narrow screens. Personal settings shows account details, local password change when available, sign out, and sign out everywhere. System settings keeps backup and restore. Sign out ends only the current Rollbook browser session; sign out everywhere ends all Rollbook browser sessions. Neither signs out of upstream SSO or revokes API Keys.
 
-Global search has a single control border and focus ring with keyboard-accessible input, clear, and submit actions; results and APIs are unchanged. The sign-in page and top bar select Light, Dark, or Follow system with one click and update immediately. On Assets → Sites, location cards open details from their main area and expand children with a separate button. Topology site cards receive their own wheel scrolling; the main area has a native scrollbar at the viewport edge.
+Global search has a single control border and focus ring with keyboard-accessible input, clear, and submit actions. Results and APIs are unchanged. Choose Light, Dark, or Follow system on the sign-in page or in the top-right account menu. The top bar button toggles between Light and Dark. On Assets → Sites, location cards open details from their main area and expand children with a separate button. Topology site cards scroll independently. The main area has a native scrollbar at the viewport edge.
 
 ## Frontend standard
 
@@ -165,9 +175,11 @@ Overview surfaces pending proposals, assets needing verification, and new upstre
 
 ## Install and version
 
-Hardware commands require the matching `v0.16.0` CLI and server. Tagged builds publish a multi-architecture GHCR image alongside the CLI. The [v0.16.0 release](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.0) provides amd64 and arm64 archives for Linux, macOS, and Windows, along with `install.sh` and `SHA256SUMS`. Follow the [release notes](docs/release-notes-v0.16.0.md#cli-与安装脚本) to verify the checksums after downloading.
+Hardware commands require a matching `v0.16.0+` CLI and server. **The [v0.16.1 release](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.1) link and installation example below will work after publication.** Until then, use [verified v0.16.0 builds](docs/release-notes-v0.16.0.md#cli-与安装脚本).
 
-On Linux and macOS, run `ROLLBOOK_VERSION=v0.16.0 sh install.sh` to install under `~/.local/bin` or set `ROLLBOOK_INSTALL_DIR` to choose a destination. The script accepts a version number only. On Windows, extract the matching archive. Installing the CLI replaces only the local binary and leaves the database unchanged. `rollbook version`, the sign-in screen, footer, `GET /api/version`, and MCP `initialize.serverInfo` report the same build version. The web UI shows the version for tagged builds and adds a short commit ID for main builds.
+Tagged builds publish a multi-architecture GHCR image alongside the CLI. The release includes amd64 and arm64 archives for Linux, macOS and Windows, plus `install.sh` and `SHA256SUMS`. Follow the [release notes](docs/release-notes-v0.16.1.md#cli-与安装脚本) to verify the files you download.
+
+On Linux and macOS, run `ROLLBOOK_VERSION=v0.16.1 sh install.sh` to install under `~/.local/bin` or set `ROLLBOOK_INSTALL_DIR` to choose a destination. The script accepts only a version number. Omit the container image digest. On Windows, extract the matching archive. Installing the CLI replaces only the local binary and leaves the database unchanged. `rollbook version`, the sign-in screen, footer, `GET /api/version`, and MCP `initialize.serverInfo` report the same build version. The web UI shows the version for tagged builds and adds a short commit ID for main builds.
 
 YAML backups use `schema_version: 1`; unsupported versions are rejected. Newer databases may not be readable by older binaries. Make a full file-level snapshot before upgrading. The CLI uses REST. Run `rollbook login` to enter a server URL and key without echoing the key; the profile is stored in the user config directory with mode `0600`. `rollbook --profile home login` creates another profile. `ROLLBOOK_URL` and `ROLLBOOK_KEY` override the chosen profile for a process. With no configured URL, it defaults to `http://127.0.0.1:8080`. `--output json|yaml|table` controls REST output; `export` always writes YAML. `rollbook completion bash|zsh|fish` generates shell completion.
 
@@ -252,7 +264,10 @@ For direct HTTP testing only on a trusted network, set `ROLLBOOK_BIND_ADDR` to t
 
 ### Upgrade and rollback
 
-Upgrading from `v0.15.0` to `v0.16.0` advances the SQLite schema from `018` to `022`. First startup applies four irreversible, forward-only migrations in order, `019_parts.sql`, `020_part_moves.sql`, `021_monitors.sql` (rebuilds `hosts` and runs `PRAGMA foreign_key_check` before commit) and `022_hardware_plans.sql`. **Never open a database migrated to `022` with `v0.15.0` or an earlier image. Never let two versions share a database.**
+- **`v0.16.0 → v0.16.1`** adds no database migrations. The SQLite schema stays at `022`. You still need to stop the service, take a cold snapshot and rehearse recovery as described below.
+- **`v0.15.0 → v0.16.x`** applies four irreversible, forward-only migrations on first startup (`018 → 022`). They run in order as `019_parts.sql`, `020_part_moves.sql`, `021_monitors.sql` (rebuilds `hosts` and runs `PRAGMA foreign_key_check` before commit) and `022_hardware_plans.sql`. Upgrades from older versions first apply any missing earlier migrations.
+
+**Never open a database migrated to `022` with `v0.15.0` or an earlier image. Never let two versions share a database.**
 
 Verify the official image and digest before scheduling downtime. **Stop the service and take a cold file-level snapshot before upgrading.** Stop all writers. Save all of `/data` (the SQLite database and any `-wal` and `-shm` files) and the separate `/backups` volume. These commands create a private directory next to the repository, archive each volume and list the files. The service stays stopped.
 
@@ -269,14 +284,19 @@ printf '%s\n' "$snapshot"
 ```
 
 1. Check the file lists. Encrypt and retain both archives together with the original Compose configuration, `.env`, environment variables, `ROLLBOOK_AUTH_PEPPER` or the file referenced by `ROLLBOOK_AUTH_PEPPER_FILE`, the secrets volume and identity-provider key material. The supplied Compose file uses `secrets/auth_pepper` and does not automatically pass through provider environment variables. A `full` YAML backup excludes encrypted provider credentials saved in the UI and cannot replace the cold snapshot.
-2. Restore a copy in isolation. Check ownership, permissions and sign-in policy. Rehearse `018 → 022` on the copy with the verified, pinned `v0.16.0` image. Before and after migration, `PRAGMA integrity_check` should return `ok` and `PRAGMA foreign_key_check` should return no rows. Stop the upgrade if restoration or migration checks fail.
+2. Restore a copy in isolation. Check ownership, permissions and sign-in policy. Rehearse the upgrade with the verified, pinned target image. From `v0.16.0`, confirm the schema stays at `022`. From `v0.15.0`, rehearse `018 → 022`. Before and after the rehearsal, `PRAGMA integrity_check` should return `ok` and `PRAGMA foreign_key_check` should return no rows. Stop the upgrade if any check fails.
 3. After verification, set `ROLLBOOK_VERSION` in `.env` to the verified version and multi-platform image digest (`vX.Y.Z@sha256:<digest>`). Run `docker compose pull rollbook && docker compose up -d`. Check `docker compose ps`, `/healthz`, `/api/version`, web sign-in and existing assets. Avoid `main`, `latest` and `sha-*` in production. Pushing a tag only publishes images and the Release. Deployment is separate.
 
-**To roll back to `v0.15.0`**, stop the service and save the upgraded data separately. Writes since the snapshot will not carry over automatically. Restore the pre-upgrade `/data` and `/backups` snapshots, configuration and keys as a set. Confirm the restored database is at `018` and contains no files from the newer database. Then start the previous verified image `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6` and check health, version and sign-in. See the [changelog](CHANGELOG.md) for earlier upgrades and rollbacks.
+**To roll back, stop the service and save the upgraded data separately.** Writes since the snapshot will not carry over automatically. Restore the pre-upgrade `/data` and `/backups` snapshots, configuration and keys as a set. Keep files from the newer database out of the restored volumes. Confirm the schema matches the original version, start the corresponding pinned official image and check health, version, sign-in and existing assets.
+
+- For `v0.16.0` (`022`), use `ghcr.io/cosmogao/rollbook:v0.16.0@sha256:55388cc902970f6cde1fac6d486d0ab588222b94787793a2edc6252e6de98156`.
+- For `v0.15.0` (`018`), use `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`.
+
+See the [changelog](CHANGELOG.md) for earlier upgrades and rollbacks.
 
 ## Backup and restore
 
-**Older `catalog` and `full` YAML files lack hardware tables. Restoring either over the current catalog clears hardware data added since the backup.** Both new formats retain purchases, parts, moves, device retirements, monitors, plans and reservations. Restore checks reservations against audits, specifications and movement history. A `catalog` restore replaces the catalog. A `full` restore also replaces accounts and keys and clears provider settings saved in the UI. It excludes encrypted provider credentials saved there. Full restore rejects files with local sign-in disabled.
+**Both `catalog` and `full` YAML files from `v0.15.0` and earlier lack hardware tables. Restoring either over the current catalog clears hardware data added since the backup.** Starting with `v0.16.0`, both formats retain purchases, parts, moves, device retirements, monitors, plans and reservations. Restore checks reservations against audits, specifications and movement history. A `catalog` restore replaces the catalog. A `full` restore also replaces accounts and keys and clears provider settings saved in the UI. It excludes encrypted provider credentials saved there. Full restore rejects files with local sign-in disabled.
 
 Startup and daily backups write timestamped full YAML files (mode `0600`) to `ROLLBOOK_BACKUP_DIR` or the database directory. A weekly backup is also written on first startup and every seven days. Defaults retain seven daily and four weekly backups. `ROLLBOOK_BACKUP_INTERVAL` and `ROLLBOOK_BACKUP_WEEKLY_INTERVAL` accept Go durations; `ROLLBOOK_BACKUP_DAILY_KEEP` and `ROLLBOOK_BACKUP_WEEKLY_KEEP` set positive retention counts. The UI's **Settings → Backup and restore** (`/settings?section=backup`) can download catalog or full YAML, inspect managed backups, submit YAML for merge/catalog/full restore, and review previews. Full YAML includes password and key hashes. Protect it as sensitive data. Only signed-in web users can download it. Approval checks revisions again, saves a pre-restore snapshot, and revokes all sessions after restore.
 
