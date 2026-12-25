@@ -26,7 +26,8 @@ func TestToolsAndREST(t *testing.T) {
 	}
 	defer database.Close()
 	a := auth.Service{DB: database, Pepper: []byte("0123456789abcdef0123456789abcdef")}
-	uid, err := a.BootstrapUser(ctx, "owner", "strong password 12345")
+	const testPassword = "strong password 12345"
+	uid, err := a.BootstrapUser(ctx, "owner", testPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -524,6 +525,57 @@ func TestToolsAndREST(t *testing.T) {
 			t.Fatal(err)
 		}
 		check("host:b", 2)
+	})
+	t.Run("待审主机核实", func(t *testing.T) {
+		const id = "host:pending"
+		add(id, "host", "样例主机", map[string]any{"kind": "NAS", "location_id": "location:bj"})
+		input := map[string]any{"reason": "扩容", "change": map[string]any{
+			"action": "save", "rev": 0, "host_id": id, "host_rev": 1,
+			"plan": map[string]any{"category": "memory", "planned_on": "2027-01-01", "target_qty": 2},
+		}}
+		proposal, failed := call("change_plan", keys[auth.Propose], input)
+		if failed {
+			t.Fatal(proposal)
+		}
+		approve := "/api/changes/" + proposal.(map[string]any)["id"].(string) + "/approve"
+		ev := catalog.Evidence{AssetID: id, AssetType: "host", SourceRef: "inventory:2:8", ObservedAt: time.Now().UTC(),
+			Facts: map[string]string{"name": "样例主机", "status": "在用", "kind": "NAS", "location_id": "location:bj"}}
+		args := map[string]any{"id": id, "rev": 1, "evidence": ev}
+		for _, level := range []auth.Level{auth.Read, auth.Propose, auth.Write} {
+			wantStatus, wantCode := 403, "forbidden"
+			if level == auth.Write {
+				wantStatus, wantCode = 409, "pending_host_review"
+			}
+			status, body := request("POST", "/api/assets/"+id+"/verify-evidence", keys[level], args)
+			if status != wantStatus || body["code"] != wantCode {
+				t.Fatal(level, status, body)
+			}
+			got, failed := call("verify_evidence", keys[level], args)
+			if !failed || got.(map[string]any)["code"] != wantCode {
+				t.Fatal(level, got)
+			}
+			if status, _ := request("POST", approve, keys[level], nil); status != 403 {
+				t.Fatal("Key 可代批", level, status)
+			}
+		}
+		session, csrf, _, err := a.Login(ctx, "owner", testPassword)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("POST", "https://rollbook.test"+approve, nil)
+		req.Header.Set("Origin", "https://rollbook.test")
+		req.Header.Set("X-CSRF-Token", csrf)
+		req.AddCookie(auth.SessionCookie(session, false))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != 200 {
+			t.Fatal("网页审批失败", w.Code, w.Body)
+		}
+		ev.ObservedAt = time.Now().UTC()
+		args["evidence"] = ev
+		if got, failed := call("verify_evidence", keys[auth.Write], args); failed || got.(map[string]any)["rev"] != float64(2) {
+			t.Fatal(got)
+		}
 	})
 	t.Run("证据核实", func(t *testing.T) {
 		const id = "service:demo"

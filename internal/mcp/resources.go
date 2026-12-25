@@ -9,7 +9,7 @@ import (
 	"github.com/CosmoGao/rollbook/internal/httpapi"
 )
 
-const rulesText = "先搜索并读取对象 ID 与最新 rev；修改时提供具体 reason。自动核实用 list_unverified 翻页、get_asset 重读、从授权独立来源取证，仅 write Key 调用 verify_evidence。冲突或缺证要重读双方，仍不确定就保留待办，只有有限重试后仍断连才汇总连接协助。旧端缺工具须停止，不用 mark_verified 或批量人工核实兜底。只读 key 只能查询，提议级 key 的改动须网页审批。遇到 rev 冲突先重读，不覆盖他人更改。不得记录密码、私钥或 token；凭据只记录密码管理器中的引用。"
+const rulesText = "先搜索并读取对象 ID 与最新 rev；修改时提供具体 reason。自动核实用 list_unverified 翻页、get_asset 重读、从授权独立来源取证，仅 write Key 调用 verify_evidence。遇到 pending_host_review 跳过该主机，提议处理后重读并重新取证。版本冲突或缺证要重读双方，仍不确定就保留待办，只有有限重试后仍断连才汇总连接协助。旧端缺工具须停止，不用 mark_verified 或批量人工核实兜底。只读 key 只能查询，提议级 key 的改动须网页审批。遇到 rev 冲突先重读，不覆盖他人更改。不得记录密码、私钥或 token；凭据只记录密码管理器中的引用。"
 
 func writeResult(w http.ResponseWriter, id json.RawMessage, result any) {
 	httpapi.WriteJSON(w, http.StatusOK, response{JSONRPC: "2.0", ID: id, Result: result})

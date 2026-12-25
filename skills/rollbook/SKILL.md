@@ -155,7 +155,8 @@ CLI 可用 `rollbook propose host:screen --rev 3 --set kind=monitor --set 'monit
 {"id":"service:demo","rev":3,"evidence":{"asset_id":"service:demo","asset_type":"service","source_ref":"inventory:7:42","observed_at":"2026-12-15T10:04:00Z","facts":{"name":"演示服务","status":"在用","host_id":"host:one"}}}
 ```
 
-5. 用 `get_changes` 按 `object_id` 回读。版本冲突、过期、错配和缺项均重读对象并重新取证，最多三轮，禁止只换 rev 重放。仍不确定则保留待办，汇总原因，继续其他项。权限不足单列。只有可用授权途径有限重试后仍断连的对象才集中请求连接协助。避免逐项催办、直接改事实、附带核实关联对象或向清册传递来源凭据、原始响应。
+5. 收到 `pending_host_review` 表示待审配件流转或硬件计划依赖当前主机版本。本轮跳过该主机，继续其他项，不请求连接协助，不代批。提议获批或驳回后，下次运行重读最新版本并重新取证。
+6. 用 `get_changes` 按 `object_id` 回读。版本冲突、过期、错配和缺项均重读对象并重新取证，最多三轮，禁止只换 rev 重放。仍不确定则保留待办，汇总原因，继续其他项。权限不足单列。只有可用授权途径有限重试后仍断连的对象才集中请求连接协助。避免逐项催办、直接改事实、附带核实关联对象或向清册传递来源凭据、原始响应。
 
 ## 写入与提议
 

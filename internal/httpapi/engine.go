@@ -281,7 +281,11 @@ type APIError struct {
 func Error(err error) (int, APIError) {
 	var evidence catalog.EvidenceError
 	if errors.As(err, &evidence) {
-		return 422, APIError{Code: string(evidence), Message: "证据未通过核实，请重新读取对象和独立来源"}
+		code := string(evidence)
+		if evidence == catalog.ErrPendingHostReview {
+			return 409, APIError{Code: code, Message: errorMessages[code][0]}
+		}
+		return 422, APIError{Code: code, Message: "证据未通过核实，请重新读取对象和独立来源"}
 	}
 	var conflict *catalog.ConflictError
 	if errors.As(err, &conflict) {

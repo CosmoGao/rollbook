@@ -222,7 +222,7 @@ rollbook verify-evidence --inventory https://inventory.example.invalid/records
 rollbook verify-evidence --snapshot observations.jsonl
 ```
 
-Choose an authorized inventory, a local JSONL snapshot, or both for fallback. The CLI reads the specified inventory via GET with an optional separate `ROLLBOOK_INVENTORY_TOKEN`. Each record must supply its own registered asset ID, observation time and facts. A match updates verification and revision metadata and appears in Recent changes. Unresolved conflicts, expired observations and missing evidence stay pending after rechecks. Request connectivity help only for the IDs in `connection_help`.
+Choose an authorized inventory, a local JSONL snapshot, or both for fallback. The CLI reads the specified inventory via GET with an optional separate `ROLLBOOK_INVENTORY_TOKEN`. Each record must supply its own registered asset ID, observation time and facts. A match updates verification and revision metadata and appears in Recent changes. Unresolved conflicts, expired observations and missing evidence stay pending after rechecks. If a pending part move or hardware plan depends on the current host revision, verification for that host returns `pending_host_review`. Run again with fresh evidence after review. Request connectivity help only for the IDs in `connection_help`.
 
 MCP clients use `list_unverified`, `get_asset` and `verify_evidence`. Stop if these tools are unavailable. See the [input format, trust boundary and isolated example](docs/design.md#agent-证据核实). Run `go test -v -count=1 -run '^TestEvidenceMixedRun$' ./cmd/rollbook` without external accounts or inventory access.
 

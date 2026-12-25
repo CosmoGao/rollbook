@@ -30,7 +30,7 @@ var descriptions = map[string]string{
 	"get_site":        "查看站点、网段、主机和上游；已知站点 ID 时使用。",
 	"topology":        "查看服务或设备/实例拓扑；id 为 service: 或 host:，view=access 查看入口到承载设备的访问链，depth 可指定依赖层数。",
 	"list_unverified": "按 ID 列出未核实或超过 30 天的站点、主机、服务。将非空 next_after 传给 after 继续。核实前用 get_asset 重读对象和关联 ID。",
-	"verify_evidence": "仅 write Key。按取证前读到的 rev 提交独立来源的实际事实。观测须在最近 24 小时且不早于本次更新。冲突时重读并重新取证，不准只替换 rev 或退回 mark_verified。",
+	"verify_evidence": "仅 write Key。按取证前读到的 rev 提交独立来源的实际事实。观测须在最近 24 小时且不早于本次更新。遇到 pending_host_review 暂缓该主机，待提议处理后再取证。版本冲突时重读并重新取证，不准只替换 rev 或退回 mark_verified。",
 	"list_outdated":   "列出落后或待人工确认的版本；结果不是自动升级建议。",
 	"get_changes":     "查看审计和待审批变更；用 state 筛选待确认提议。",
 	"get_context":     "读取补充上下文；archived=true 才包含归档记录。",

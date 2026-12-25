@@ -107,7 +107,7 @@ CLI `import` 使用 Bearer key 提交整库导入提议并校验文件，真正�
 
 ## REST 与 MCP
 
-统一 JSON 错误 `{code,message,details}`，401 无效/吊销/到期，403 权限不足，409 rev 冲突，422 内容校验。读请求可以用 key 或网页会话；管理类接口只接受网页会话，即使同时带 Bearer 也返回 403。待核实资产用 `after` 按 ID 翻页，其他分页用 `limit/cursor`，默认 50、上限 200。写请求含 `rev` 和 `reason`（证据核实以 `evidence` 代替客户端原因），PATCH 使用结构化字段，禁止任意 SQL/JSON Patch 路径。MCP `/mcp` 为 Streamable HTTP，工具调用与 REST 调用同一服务方法和授权表；错误映射为工具错误，不暴露内部堆栈。会话状态仅在必要时使用，跨进程不依赖 MCP 会话保存授权。
+统一 JSON 错误 `{code,message,details}`，401 无效/吊销/到期，403 权限不足，409 版本冲突或待审提议依赖当前主机版本，422 内容校验。读请求可以用 key 或网页会话；管理类接口只接受网页会话，即使同时带 Bearer 也返回 403。待核实资产用 `after` 按 ID 翻页，其他分页用 `limit/cursor`，默认 50、上限 200。写请求含 `rev` 和 `reason`（证据核实以 `evidence` 代替客户端原因），PATCH 使用结构化字段，禁止任意 SQL/JSON Patch 路径。MCP `/mcp` 为 Streamable HTTP，工具调用与 REST 调用同一服务方法和授权表；错误映射为工具错误，不暴露内部堆栈。会话状态仅在必要时使用，跨进程不依赖 MCP 会话保存授权。
 
 | MCP 工具 | REST | 说明 |
 | --- | --- | --- |
@@ -148,6 +148,10 @@ CLI `import` 使用 Bearer key 提交整库导入提议并校验文件，真正�
 
 服务端在同一事务中复查版本、范围、时效和事实，条件更新核实与修改元数据、递增 rev，并追加一条 `verify_evidence` 生效审计。相关对象及待确认提议保持原状。再次运行跳过已核实对象。保留原人工核实请求，人工入口拒绝混入 `evidence` 的请求。
 
+待审配件流转（`move_parts.host_revs`）或硬件计划（`change_plan` 的 `host_id` 和 `host_rev`，含配件预留）依赖主机当前版本时，服务端在写入前暂缓该主机。REST 返回 HTTP 409 和 `code=pending_host_review`，MCP 返回同名错误码，CLI 将其记为该项的 `outcome`。主机保留在待核实列表，版本与核实信息不变，不生成核实审计。普通更名提议不触发暂缓，人工核实入口沿用原规则。
+
+遇到 `pending_host_review` 时继续同批其他对象，本轮不再重试该主机，也不列入 `connection_help`。相关提议获批或驳回后，下次运行重新读取主机版本并取证。已经过期的主机版本不会阻止核实当前版本，审批仍严格检查提议中保存的版本。
+
 ### 只读来源
 
 - 选用 `--inventory https://inventory.example.invalid/records` 对接已授权、按登记 ID 提供单条记录的清单 API。客户端只向指定端点发送 `GET /records?asset_id=service%3Ademo`，超时 5 秒，不跟随重定向。仅回环 IP 可用 HTTP。需要授权时从客户端环境变量 `ROLLBOOK_INVENTORY_TOKEN` 读取独立的只读 Bearer，清册 Key 只发给清册。
@@ -173,7 +177,7 @@ CLI `import` 使用 Bearer key 提交整库导入提议并校验文件，真正�
 
 `observed_at` 取自 `collected_at`，使用 RFC 3339。以服务端时钟为准，最近 24 小时内且不得晚于当前时间或早于目标最近一次更新。来源引用限 `inventory:<清单编号>:<记录编号>` 或 `snapshot:<清单编号>:<记录编号>`，两个编号均为 1 至 18 位正整数。来源需能按编号、对象和时间追溯。审计保留主体及签发人、渠道、对象、基准版本、固定原因，`diff_json` 只含来源引用、采集及核实时间、比对一致的字段名和新版本。原始响应、观测值、授权和端点不进入审计。服务端校验事实与一致性，来源真实性依赖受信任的 write Agent 和独立清单。服务端不访问清单，不扫描、不远程执行、不增加调度。
 
-版本冲突（409）、证据过期（`stale_evidence`）、缺失（`missing_evidence`、`missing_facts`）、身份不符（`identity_mismatch`）和事实不符（`fact_mismatch`、`unexpected_facts`）均重新取最新对象和来源，禁止只换 rev 重放。每项至多三轮，轮间等待 100、200 毫秒。失败不写核实审计，结果留在本次输出。认证或权限不足（`permission_denied`、`source_denied`）、来源 HTTP 错误、格式错误与缺证均不列为断连。仅连续三轮连接失败且无可用替代记录的 ID 进入 `connection_help`。命令成功退出表示已生成报告，批次内仍可含未核实项。仅对该清单集中请求连接协助。
+版本冲突（HTTP 409，`code=conflict`）、证据过期（`stale_evidence`）、缺失（`missing_evidence`、`missing_facts`）、身份不符（`identity_mismatch`）和事实不符（`fact_mismatch`、`unexpected_facts`）均重新取最新对象和来源，禁止只换 rev 重放。每项至多三轮，轮间等待 100、200 毫秒。失败不写核实审计，结果留在本次输出。认证或权限不足（`permission_denied`、`source_denied`）、来源 HTTP 错误、格式错误与缺证均不列为断连。仅连续三轮连接失败且无可用替代记录的 ID 进入 `connection_help`。命令成功退出表示已生成报告，批次内仍可含未核实项。仅对该清单集中请求连接协助。
 
 ### MCP 调用与隔离验证
 
@@ -187,7 +191,7 @@ CLI `import` 使用 Bearer key 提交整库导入提议并校验文件，真正�
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"get_changes","arguments":{"object_id":"service:demo"}}}
 ```
 
-无需真实资产或预置凭据。测试使用临时 SQLite、回环 HTTP 和临时 JSONL。混合批次覆盖 15 个目标，首次核实 7 个，保留 8 个，重复执行写入 0 个。游标测试边核实边翻页，检查 507 个目标没有遗漏。
+无需真实资产或预置凭据。测试使用临时 SQLite、回环 HTTP 和临时 JSONL。混合批次覆盖 15 个目标，首次核实 7 个，保留 8 个，重复执行写入 0 个。游标测试边核实边翻页，检查 507 个目标没有遗漏。`TestEvidencePendingHostBatch` 单独验证 4 项中仅暂缓 1 台主机，提议处理后重跑只核实该主机。
 
 ```sh
 go test -v -count=1 -run 'TestEvidence|TestToolsAndREST' ./cmd/rollbook ./internal/catalog ./internal/mcp

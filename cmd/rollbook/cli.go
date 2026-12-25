@@ -361,6 +361,7 @@ func writeCLIConfig(path string, c cliConfig) error {
 
 type cliResponseError struct {
 	status int
+	code   string
 	error
 }
 
@@ -386,12 +387,13 @@ func (r cliRunner) request(method, target, key string, body []byte, ctype string
 		return nil, err
 	}
 	if res.StatusCode >= 400 {
-		return nil, &cliResponseError{res.StatusCode, cliHTTPError(res.StatusCode, data)}
+		return nil, cliHTTPError(res.StatusCode, data)
 	}
 	return data, nil
 }
 func cliHTTPError(status int, data []byte) error {
 	var api struct {
+		Code    string `json:"code"`
 		Message string `json:"message"`
 		Fields  []struct {
 			Field, Reason string
@@ -414,18 +416,20 @@ func cliHTTPError(status int, data []byte) error {
 	if len(detail) > 0 {
 		suffix = "（" + strings.Join(detail, "；") + "）"
 	}
+	var err error
 	switch status {
 	case 401:
-		return fmt.Errorf("401 认证失败%s；请运行 rollbook login 更新 key", suffix)
+		err = fmt.Errorf("401 认证失败%s；请运行 rollbook login 更新 key", suffix)
 	case 403:
-		return fmt.Errorf("403 权限不足%s；请在网页申请对应权限的 key", suffix)
+		err = fmt.Errorf("403 权限不足%s；请在网页申请对应权限的 key", suffix)
 	case 409:
-		return fmt.Errorf("409 版本冲突%s；请重新 get 读取当前 rev 后重试", suffix)
+		err = fmt.Errorf("409 版本冲突%s；请重新 get 读取当前 rev 后重试", suffix)
 	case 422:
-		return fmt.Errorf("422 输入校验失败%s；请修正字段或参数后重试", suffix)
+		err = fmt.Errorf("422 输入校验失败%s；请修正字段或参数后重试", suffix)
 	default:
-		return fmt.Errorf("HTTP %d%s", status, suffix)
+		err = fmt.Errorf("HTTP %d%s", status, suffix)
 	}
+	return &cliResponseError{status: status, code: api.Code, error: err}
 }
 func formatCLI(out io.Writer, data []byte, format string) error {
 	var v any
