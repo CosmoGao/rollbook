@@ -4,7 +4,7 @@ Rollbook is a self-hosted service and asset catalog for homes and small business
 
 ## v0.16.1 Page layout and asset page reload fixes
 
-**Tag pending.** See the [release notes](docs/release-notes-v0.16.1.md). Publishing the release does not upgrade existing instances automatically.
+[v0.16.1 is available on GitHub](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.1). The [release notes](docs/release-notes-v0.16.1.md) list the fixes and [verified artifacts](docs/release-notes-v0.16.1.md#正式产物核验). A separate documentation PR adds the verification record to `main` after release. The tag stays unchanged. Publishing does not upgrade existing instances automatically.
 
 - On wide screens, each page centers its main column. On asset detail pages, **Core fields** and **Change history** now line up with the other sections.
 - On narrow screens, long names wrap and tabs and filters reflow. The top bar and sidebar stay in place when you reach the bottom of the main column. Tab focus rings remain fully visible. Even in short windows, you can press Tab to reach Save and Cancel in the edit dialog.
@@ -175,9 +175,9 @@ Overview surfaces pending proposals, assets needing verification, and new upstre
 
 ## Install and version
 
-Hardware commands require a matching `v0.16.0+` CLI and server. **The [v0.16.1 release](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.1) link and installation example below will work after publication.** Until then, use [verified v0.16.0 builds](docs/release-notes-v0.16.0.md#cli-与安装脚本).
+Download the amd64 or arm64 archive for Linux, macOS or Windows, `install.sh` and `SHA256SUMS` from the [v0.16.1 release](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.1). Hardware commands require a matching `v0.16.0+` CLI and server.
 
-Tagged builds publish a multi-architecture GHCR image alongside the CLI. The release includes amd64 and arm64 archives for Linux, macOS and Windows, plus `install.sh` and `SHA256SUMS`. Follow the [release notes](docs/release-notes-v0.16.1.md#cli-与安装脚本) to verify the files you download.
+All six archives and the installer passed [SHA-256 verification](docs/release-notes-v0.16.1.md#cli-与安装脚本). Check the files against that record before installing. Expect `rollbook version` to print `rollbook v0.16.1 (066b80a)`.
 
 On Linux and macOS, run `ROLLBOOK_VERSION=v0.16.1 sh install.sh` to install under `~/.local/bin` or set `ROLLBOOK_INSTALL_DIR` to choose a destination. The script accepts only a version number. Omit the container image digest. On Windows, extract the matching archive. Installing the CLI replaces only the local binary and leaves the database unchanged. `rollbook version`, the sign-in screen, footer, `GET /api/version`, and MCP `initialize.serverInfo` report the same build version. The web UI shows the version for tagged builds and adds a short commit ID for main builds.
 
@@ -264,6 +264,8 @@ For direct HTTP testing only on a trusted network, set `ROLLBOOK_BIND_ADDR` to t
 
 ### Upgrade and rollback
 
+For `v0.16.1`, pin the [multi-platform GHCR image](docs/release-notes-v0.16.1.md#容器镜像) to `ghcr.io/cosmogao/rollbook:v0.16.1@sha256:289651388355fa7f4d95d0d7a74b0d83f84cc7bceb7d476a4e10fb12aea4b192`.
+
 - **`v0.16.0 → v0.16.1`** adds no database migrations. The SQLite schema stays at `022`. You still need to stop the service, take a cold snapshot and rehearse recovery as described below.
 - **`v0.15.0 → v0.16.x`** applies four irreversible, forward-only migrations on first startup (`018 → 022`). They run in order as `019_parts.sql`, `020_part_moves.sql`, `021_monitors.sql` (rebuilds `hosts` and runs `PRAGMA foreign_key_check` before commit) and `022_hardware_plans.sql`. Upgrades from older versions first apply any missing earlier migrations.
 
@@ -285,7 +287,7 @@ printf '%s\n' "$snapshot"
 
 1. Check the file lists. Encrypt and retain both archives together with the original Compose configuration, `.env`, environment variables, `ROLLBOOK_AUTH_PEPPER` or the file referenced by `ROLLBOOK_AUTH_PEPPER_FILE`, the secrets volume and identity-provider key material. The supplied Compose file uses `secrets/auth_pepper` and does not automatically pass through provider environment variables. A `full` YAML backup excludes encrypted provider credentials saved in the UI and cannot replace the cold snapshot.
 2. Restore a copy in isolation. Check ownership, permissions and sign-in policy. Rehearse the upgrade with the verified, pinned target image. From `v0.16.0`, confirm the schema stays at `022`. From `v0.15.0`, rehearse `018 → 022`. Before and after the rehearsal, `PRAGMA integrity_check` should return `ok` and `PRAGMA foreign_key_check` should return no rows. Stop the upgrade if any check fails.
-3. After verification, set `ROLLBOOK_VERSION` in `.env` to the verified version and multi-platform image digest (`vX.Y.Z@sha256:<digest>`). Run `docker compose pull rollbook && docker compose up -d`. Check `docker compose ps`, `/healthz`, `/api/version`, web sign-in and existing assets. Avoid `main`, `latest` and `sha-*` in production. Pushing a tag only publishes images and the Release. Deployment is separate.
+3. After verification, set `ROLLBOOK_VERSION` in `.env` to the verified version and multi-platform image digest (`v0.16.1@sha256:289651388355fa7f4d95d0d7a74b0d83f84cc7bceb7d476a4e10fb12aea4b192`). Run `docker compose pull rollbook && docker compose up -d`. Check `docker compose ps`, `/healthz`, `/api/version`, web sign-in and existing assets. Avoid `main`, `latest` and `sha-*` in production. Pushing a tag only publishes images and the Release. Deployment is separate.
 
 **To roll back, stop the service and save the upgraded data separately.** Writes since the snapshot will not carry over automatically. Restore the pre-upgrade `/data` and `/backups` snapshots, configuration and keys as a set. Keep files from the newer database out of the restored volumes. Confirm the schema matches the original version, start the corresponding pinned official image and check health, version, sign-in and existing assets.
 

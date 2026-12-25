@@ -4,7 +4,7 @@ Rollbook 是面向家庭与小企业的自建服务和资产清册。请只在�
 
 ## v0.16.1 页面布局与资产页刷新修复
 
-**待打 tag。** 详见[发布说明](docs/release-notes-v0.16.1.md)。发布不会自动升级现有实例。
+[v0.16.1 正式版](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.1) 已发布。[发布说明](docs/release-notes-v0.16.1.md) 包含修复清单和[产物核验记录](docs/release-notes-v0.16.1.md#正式产物核验)。核验记录通过独立文档 PR 补入后续 `main`，原标签保持不变。发布不会自动升级现有实例。
 
 - 宽屏下各页主栏居中，详情页的基本字段和变更记录与其他区块左右对齐。
 - 窄屏下长名称换行，页签与筛选栏自动重排。主栏滚到底时顶栏与侧栏保持固定，页签焦点框完整可见。窗口较矮时也能用 Tab 到达编辑弹窗的保存和取消按钮。
@@ -183,9 +183,9 @@ CLI 使用与服务端相同的 REST API。首次运行 `rollbook login`，依�
 
 ## 安装与版本
 
-硬件命令需要配套的 `v0.16.0+` CLI 和服务端。**[v0.16.1 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.1) 链接和下方安装示例在正式发布后生效。** 发布前请使用[已核验的 v0.16.0](docs/release-notes-v0.16.0.md#cli-与安装脚本)。
+从 [v0.16.1 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.16.1) 下载 Linux、macOS 或 Windows 的 amd64 或 arm64 归档、`install.sh` 与 `SHA256SUMS`。硬件命令需要配套的 `v0.16.0+` CLI 和服务端。
 
-正式 tag 同时发布 GHCR 多架构镜像和 CLI。Release 提供 Linux、macOS 和 Windows 的 amd64 与 arm64 归档、`install.sh` 和 `SHA256SUMS`。按[发布说明](docs/release-notes-v0.16.1.md#cli-与安装脚本)核对所下载文件的校验和。
+六个归档与安装脚本均已通过 [SHA-256 校验](docs/release-notes-v0.16.1.md#cli-与安装脚本)。安装前请按该记录核对下载文件。`rollbook version` 应输出 `rollbook v0.16.1 (066b80a)`。
 
 Linux 和 macOS 用户可运行 `ROLLBOOK_VERSION=v0.16.1 sh install.sh`，默认安装到 `~/.local/bin`，可用 `ROLLBOOK_INSTALL_DIR` 调整目录。安装脚本只接受版本号，不要附加容器镜像摘要。Windows 用户请解压对应的归档。安装 CLI 只替换本机二进制，不更改数据库。`rollbook version`、网页登录页、登录后的页脚、`GET /api/version` 与 MCP `initialize.serverInfo` 使用同一构建版本。网页中 tag 显示版本号，main 显示版本号和短提交号。
 
@@ -290,6 +290,8 @@ docker compose exec rollbook rollbook bootstrap-user owner
 
 ### 升级和回退
 
+升级至 `v0.16.1` 时，固定 [GHCR 多架构镜像](docs/release-notes-v0.16.1.md#容器镜像) `ghcr.io/cosmogao/rollbook:v0.16.1@sha256:289651388355fa7f4d95d0d7a74b0d83f84cc7bceb7d476a4e10fb12aea4b192`。
+
 - **`v0.16.0 → v0.16.1`** 无新增数据库迁移，SQLite 数据库版本保持 `022`。仍须按下文停服冷备并演练恢复。
 - **`v0.15.0 → v0.16.x`** 首次启动依次执行四个不可逆的前向迁移（`018 → 022`），分别是 `019_parts.sql`、`020_part_moves.sql`、`021_monitors.sql`（重建 `hosts`，提交前执行 `PRAGMA foreign_key_check`）和 `022_hardware_plans.sql`。从更早版本升级时还会先补齐缺失的迁移。
 
@@ -311,7 +313,7 @@ printf '%s\n' "$snapshot"
 
 1. 复核清单。将两卷归档、原 Compose 配置、`.env`、环境变量、`ROLLBOOK_AUTH_PEPPER` 或 `ROLLBOOK_AUTH_PEPPER_FILE` 指向的文件、密钥卷和身份源密钥材料成套加密保存。默认 Compose 使用 `secrets/auth_pepper`，不会自动转发身份源环境变量。`full` YAML 不含页面加密保存的身份源凭据，不能替代冷快照。
 2. 在隔离环境恢复副本，检查属主、权限和登录策略。用已核验的目标固定镜像演练升级。从 `v0.16.0` 升级应保持 `022`，从 `v0.15.0` 升级须演练 `018 → 022`。演练前后均应满足 `PRAGMA integrity_check` 返回 `ok`、`PRAGMA foreign_key_check` 无结果。任一检查失败即停止升级。
-3. 验证通过后将 `.env` 中的 `ROLLBOOK_VERSION` 设为已核验的版本号和多架构镜像摘要（`vX.Y.Z@sha256:<digest>`），执行 `docker compose pull rollbook && docker compose up -d`。核对 `docker compose ps`、`/healthz`、`/api/version`、网页登录和存量资产。生产环境不用 `main`、`latest` 或 `sha-*`。推 tag 只发布镜像和 Release，不会自动部署。
+3. 验证通过后将 `.env` 中的 `ROLLBOOK_VERSION` 设为已核验的版本号和多架构镜像摘要（`v0.16.1@sha256:289651388355fa7f4d95d0d7a74b0d83f84cc7bceb7d476a4e10fb12aea4b192`），执行 `docker compose pull rollbook && docker compose up -d`。核对 `docker compose ps`、`/healthz`、`/api/version`、网页登录和存量资产。生产环境不用 `main`、`latest` 或 `sha-*`。推 tag 只发布镜像和 Release，不会自动部署。
 
 **回退时先停服并另存升级后的数据。** 快照之后的写入不会自动保留。成套恢复升级前的 `/data` 和 `/backups` 冷快照、原配置与密钥，避免混入新库文件。按升级前的版本核对数据库，启动对应的官方固定镜像，再复核健康、版本、登录和存量资产。
 
