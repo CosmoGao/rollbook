@@ -1,12 +1,18 @@
 # Rollbook v0.17.0 发布说明 · Agent 按授权证据批量核实资产
 
-**发布前草稿，待打 tag。** [v0.17.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.17.0) 链接在正式发布后生效。推送 tag 时，GitHub Actions 仅发布镜像与 Release，不自动触碰生产宿主机。正式发布不等于现网已部署。
+[Rollbook v0.17.0](https://github.com/CosmoGao/rollbook/releases/tag/v0.17.0) 已于 2026-12-25（UTC）正式发布。推送 tag 仅通过 GitHub Actions 发布镜像和 Release，不会自动触碰生产宿主机或升级现有实例。
 
 可信 Agent 可用独立清单或快照核实站点、主机和服务。待审硬件提议依赖主机当前版本时，清册会暂缓该主机的核实，让原提议继续接受人工审批。从 `v0.16.1` 升级无新增数据库迁移，仍须**停服冷备完整 `/data` 和 `/backups`，并在隔离环境验证恢复**。
 
+部署时请固定以下 GHCR 镜像。`linux/amd64` 和 `linux/arm64` 共用同一个多架构 index 摘要。
+
+```text
+ghcr.io/cosmogao/rollbook:v0.17.0@sha256:2750b7db16e514a597a8b970e8a09ed956d34e3c7dffec3ca62eca97ca16120b
+```
+
 ## 变更范围
 
-`v0.16.1..main` 中，[#99](https://github.com/CosmoGao/rollbook/pull/99)（`90b5d77`）新增分页查询、独立证据核实和网页审计展示，[#100](https://github.com/CosmoGao/rollbook/pull/100)（`07a6fce`）保护待审硬件提议。[#98](https://github.com/CosmoGao/rollbook/pull/98)（`f82d899`）仅回写 [v0.16.1 正式产物证据](release-notes-v0.16.1.md)，本 PR 仅归档本版发布文档，后两者均不计入新增功能或修复。
+[`v0.16.1..v0.17.0`](https://github.com/CosmoGao/rollbook/compare/v0.16.1...v0.17.0) 中，[#99](https://github.com/CosmoGao/rollbook/pull/99)（`90b5d77`）新增分页查询、独立证据核实和网页审计展示，[#100](https://github.com/CosmoGao/rollbook/pull/100)（`07a6fce`）保护待审硬件提议。[#98](https://github.com/CosmoGao/rollbook/pull/98)（`f82d899`）仅回写 [v0.16.1 正式产物证据](release-notes-v0.16.1.md)。[#101](https://github.com/CosmoGao/rollbook/pull/101)（`eabdc51`）仅归档本版发布文档。后两项均不计入新增功能或修复。
 
 | 场景 | 可验证的行为 |
 | --- | --- |
@@ -42,10 +48,10 @@ go test -v -count=1 -run '^TestEvidencePendingHostBatch$' ./cmd/rollbook
 
 ## 停服、验证与切换
 
-1. 等正式产物核验完成后，核对目标版本、提交及 GHCR 多架构 index 摘要。生产环境禁用 `:main`、`:latest` 和 `:sha-*`。保留原登录策略、卷映射与网络边界。
+1. 按下方核验记录核对版本、提交及 GHCR 多架构 index 摘要。生产环境禁用 `:main`、`:latest` 和 `:sha-*`。保留原登录策略、卷映射与网络边界。
 2. 停服并确认全部写入停止。对完整 `/data`（含 SQLite 主库及现存 `-wal`、`-shm`）和独立 `/backups` 分别做文件级冷快照。将两卷快照、原 Compose 配置、`.env`、环境变量、`ROLLBOOK_AUTH_PEPPER` 或 `ROLLBOOK_AUTH_PEPPER_FILE` 指向的原文件、密钥卷及身份源密钥材料成套加密保存。默认 Compose 使用 `secrets/auth_pepper`，不会自动透传身份源环境变量。见 [Compose 冷备示例](../README.md#升级和回退)。
 3. 在隔离环境恢复副本，核对文件清单、属主、权限和数据库版本。用已核验的目标固定镜像演练启动。`v0.16.x` 应保持 `022`，`v0.15.0` 应完成 `018 → 022`。演练前后检查 `PRAGMA integrity_check` 返回 `ok`、`PRAGMA foreign_key_check` 无结果。复核登录策略与存量资产。任一检查失败即停止切换，保留原始快照。
-4. 演练通过后，在 Compose 的 `.env` 中将 `ROLLBOOK_VERSION` 设为 `v0.17.0`、`@` 和已核验的完整 index 摘要拼接成的值。执行 `docker compose pull rollbook && docker compose up -d`。确认 `docker compose ps` 显示服务健康，`/healthz` 返回 `ok`，`/api/version` 返回的版本与短提交号匹配正式标签。复核网页登录、存量资产、备份目录，用只读 Key 查询待办，再用网页会话打开 `/changes` 检查审计页面。写入场景只在隔离环境验证。
+4. 演练通过后，在 Compose 的 `.env` 中设置 `ROLLBOOK_VERSION=v0.17.0@sha256:2750b7db16e514a597a8b970e8a09ed956d34e3c7dffec3ca62eca97ca16120b`。执行 `docker compose pull rollbook && docker compose up -d`。确认 `docker compose ps` 显示服务健康，`/healthz` 返回 `ok`，`/api/version` 返回 `version=v0.17.0`、`commit=eabdc51`。复核网页登录、存量资产、备份目录，用只读 Key 查询待办，再用网页会话打开 `/changes` 检查审计页面。写入场景只在隔离环境验证。
 
 ## 回退到 v0.16.1
 
@@ -61,4 +67,53 @@ ghcr.io/cosmogao/rollbook:v0.16.1@sha256:289651388355fa7f4d95d0d7a74b0d83f84cc7b
 
 ## 正式产物核验
 
-待推送附注标签（annotated tag）后，独立核验标签及其指向的提交、GitHub Release、GHCR 双架构（`linux/amd64`、`linux/arm64`）index 摘要、六个平台的 CLI 归档、`install.sh` 与 `SHA256SUMS`。核验结果将由后续独立文档 PR 回写，保留原标签及其指向的提交。
+- [GitHub Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.17.0) 已公开，`draft=false`、`prerelease=false`。附注标签（annotated tag）`v0.17.0` 的对象 SHA 为 `fd09a1f5b4e523d50f34823495d3a9224e485989`，解引用至 [`eabdc517b75b0b1214970935e1c321d777450865`](https://github.com/CosmoGao/rollbook/commit/eabdc517b75b0b1214970935e1c321d777450865)，与发布时的 `main` 一致。
+- 标签触发的 [Build #51801573794](https://github.com/CosmoGao/rollbook/actions/runs/51801573794) 中，`test` 与 `publish` 均通过。核验记录通过独立文档 PR 补入后续 `main`，不改变 `v0.17.0` 标签及其指向的提交。
+
+### 容器镜像
+
+按版本和摘要从 GHCR 读取的多架构 index 一致。已复算页首的 index 摘要及下表中每份 manifest 和 image config 的 SHA-256，全部匹配。
+
+| 平台 | manifest 摘要 | image config 摘要 |
+| --- | --- | --- |
+| `linux/amd64` | `sha256:988de8f2b5b5de748b82ab947c088ce61df4692dcb2de2b1a1b7c21d91728651` | `sha256:a092e98e7da6d1136fe2851b891f4b738d8df132bf8d6d3f5dce6847e9c86e01` |
+| `linux/arm64` | `sha256:3da5d946df42d9a2ed2f9977acf7f51a6b3aa37ee84f48527c0e223c6a04ec73` | `sha256:d072ead67eaffa90772332830b0dfd1381f7d495807fd81becf0d9d572665ddc` |
+
+两份 image config 均包含以下 OCI 标签。
+
+```text
+org.opencontainers.image.version=v0.17.0
+org.opencontainers.image.revision=eabdc517b75b0b1214970935e1c321d777450865
+org.opencontainers.image.source=https://github.com/CosmoGao/rollbook
+org.opencontainers.image.licenses=Apache-2.0
+```
+
+### CLI 与安装脚本
+
+从正式 Release 下载的六个 CLI 归档、[`install.sh`](https://github.com/CosmoGao/rollbook/releases/download/v0.17.0/install.sh) 和 [`SHA256SUMS`](https://github.com/CosmoGao/rollbook/releases/download/v0.17.0/SHA256SUMS) 均与 GitHub 记录的大小和 SHA-256 一致。`SHA256SUMS` 自身的 SHA-256 为 `ca6503547c22b9ef537f5618fbd1481f3de984551aa576feaa3cc761d33466cf`。清单中七项校验全部通过。
+
+```text
+f8bd4b01794cb6595b38aa867a13d921d6593e14f9b9dbb5bfcca8d15685a796  rollbook_v0.17.0_darwin_amd64.tar.gz
+603d6299d45efa40bd5bb6bf3273f03c8fb099a28235fffd00e37537f89f2183  rollbook_v0.17.0_darwin_arm64.tar.gz
+6faebb3a797a1da6e084f4af060f8e02cdbf1e6622cf58882b4c6a26b8ea74e6  rollbook_v0.17.0_linux_amd64.tar.gz
+7f8b22ae3983335cca9169cb57e6fdfb13c775f2cd65df2a9aa6bbf16d1de3f3  rollbook_v0.17.0_linux_arm64.tar.gz
+60dc3587fac010ec8184d260047075e7b6df83bfadb4ff07d9326434602befd0  rollbook_v0.17.0_windows_amd64.tar.gz
+6679f9ad582291269a6b5f8ad014e7f06fcba5ae86a13ff2e0febad4fdf49196  rollbook_v0.17.0_windows_arm64.tar.gz
+0aaba784085c18ccfb2a8a4b45b28a3b999bcf4aab9979d960381da177ef9515  install.sh
+```
+
+已核对六个二进制的目标系统、架构、版本与构建提交。从标签检出源码，使用 Go `1.24.13` 按 `build.yml` 的顺序重建，六份二进制均与发布归档内的文件逐字节一致。首个目标 `linux/amd64` 的 Go 构建信息为 `vcs.modified=false`。之后 `dist/` 中已有前面生成的未跟踪归档，后五个目标均显示 `vcs.modified=true`。重建时所有受 Git 跟踪的文件均保持不变。
+
+仅在 `linux/amd64` 实际运行，`./rollbook version` 输出 `rollbook v0.17.0 (eabdc51)`。用 `ROLLBOOK_INSTALL_DIR` 指向独立临时目录，执行 `ROLLBOOK_VERSION=v0.17.0 sh install.sh`，安装结果与归档内二进制逐字节一致。
+
+在空目录中下载并复核全部文件。先核对清单自身的摘要，再根据清单验证归档与脚本。macOS 可用 `shasum -a 256` 代替 `sha256sum`。最后两行仅适用于 `linux/amd64`。
+
+```sh
+gh release download v0.17.0 --repo CosmoGao/rollbook
+sha256sum SHA256SUMS
+sha256sum -c SHA256SUMS
+tar -xzf rollbook_v0.17.0_linux_amd64.tar.gz rollbook
+./rollbook version
+```
+
+核验通过后，Linux 和 macOS 可运行 `ROLLBOOK_VERSION=v0.17.0 sh install.sh`。Windows 请解压对应架构的归档。Agent 证据核实需要配套的 `v0.17.0+` CLI 和服务端。

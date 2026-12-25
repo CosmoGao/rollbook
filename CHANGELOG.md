@@ -4,9 +4,12 @@
 
 ## [v0.17.0](https://github.com/CosmoGao/rollbook/releases/tag/v0.17.0)
 
-**待打 tag。** Release 链接在正式发布后生效。标签指向的提交、GHCR 多架构镜像摘要和 CLI 校验和将在产物核验后通过独立 PR 补入[发布说明](docs/release-notes-v0.17.0.md)。推送 tag 仅发布镜像与 Release，不会自动升级现有实例。
+附注标签（annotated tag）`v0.17.0` 的对象 SHA 为 `fd09a1f5b4e523d50f34823495d3a9224e485989`，解引用至 [`eabdc517b75b0b1214970935e1c321d777450865`](https://github.com/CosmoGao/rollbook/commit/eabdc517b75b0b1214970935e1c321d777450865)。[Build #51801573794](https://github.com/CosmoGao/rollbook/actions/runs/51801573794) 的 `test` 与 `publish` 均通过。[发布说明与核验记录](docs/release-notes-v0.17.0.md) 通过独立文档 PR 补入后续 `main`，原标签保持不变。推送 tag 仅发布镜像与 Release，不会自动升级现有实例。
 
-`v0.16.1..main` 中，[#98](https://github.com/CosmoGao/rollbook/pull/98)（`f82d899`）仅回写 `v0.16.1` 正式产物证据。本发布文档 PR 仅归档 `v0.17.0` 文档，两者均不计入本版功能或修复。
+- GHCR 双架构镜像的 [manifest、image config 摘要与 OCI 标签](docs/release-notes-v0.17.0.md#容器镜像)均已核验。部署请固定 `ghcr.io/cosmogao/rollbook:v0.17.0@sha256:2750b7db16e514a597a8b970e8a09ed956d34e3c7dffec3ca62eca97ca16120b`。
+- 六个 CLI 归档与 `install.sh` 均通过 [`SHA256SUMS` 校验](docs/release-notes-v0.17.0.md#cli-与安装脚本)。`linux/amd64` 实测输出 `rollbook v0.17.0 (eabdc51)`，独立试装结果与归档内二进制一致。
+
+[`v0.16.1..v0.17.0`](https://github.com/CosmoGao/rollbook/compare/v0.16.1...v0.17.0) 中，[#98](https://github.com/CosmoGao/rollbook/pull/98)（`f82d899`）仅回写 `v0.16.1` 正式产物证据。[#101](https://github.com/CosmoGao/rollbook/pull/101)（`eabdc51`）仅归档 `v0.17.0` 发布文档，两者均不计入本版功能或修复。
 
 ### 新增
 
