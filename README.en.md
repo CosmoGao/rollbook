@@ -6,7 +6,7 @@ Rollbook is a self-hosted service and asset catalog for homes and small business
 
 In the [web UI](#web-ui), review a service, its ports, endpoints, versions and nested notes, then delete them together with one confirmation. External references or pending proposals on any listed record block deletion. The preview and confirmation buttons appear in separate columns. If the list changes, preview it again.
 
-**Tag pending.** The [v0.18.0 release](https://github.com/CosmoGao/rollbook/releases/tag/v0.18.0) link will work after publication. There are no new database migrations since `v0.17.0`. Publishing does not upgrade existing instances automatically. See the [release notes](docs/release-notes-v0.18.0.md) and [Upgrade and rollback](#upgrade-and-rollback).
+[v0.18.0 is available on GitHub](https://github.com/CosmoGao/rollbook/releases/tag/v0.18.0). There are no new database migrations since `v0.17.0`. Publishing does not upgrade existing instances automatically. Read [Upgrade and rollback](#upgrade-and-rollback) first. A separate documentation PR adds the [artifact verification record](docs/release-notes-v0.18.0.md#正式产物核验) to the [release notes](docs/release-notes-v0.18.0.md) on `main` after release. The tag stays unchanged.
 
 ## v0.17.0 Batch asset verification with authorized evidence
 
@@ -195,7 +195,7 @@ Overview surfaces pending proposals, assets needing verification, and new upstre
 
 Hardware commands require a matching `v0.16.0+` CLI and server. Batch verification with evidence requires a matching `v0.17.0+` CLI and server.
 
-**These installation steps apply once `v0.18.0` has been published and verified.** Download the archive for your platform (Linux, macOS or Windows on amd64 or arm64), `install.sh` and `SHA256SUMS` from the [v0.18.0 release](https://github.com/CosmoGao/rollbook/releases/tag/v0.18.0). Check the SHA-256 of `SHA256SUMS` against the [release notes](docs/release-notes-v0.18.0.md#正式产物核验), then use the list to verify your archive and script. After installation, run `rollbook version` and check that it reports `v0.18.0` and the short commit ID of the tagged commit.
+Download the archive for your platform (Linux, macOS or Windows on amd64 or arm64), `install.sh` and `SHA256SUMS` from the [v0.18.0 release](https://github.com/CosmoGao/rollbook/releases/tag/v0.18.0). Check the SHA-256 of `SHA256SUMS` against the [release notes](docs/release-notes-v0.18.0.md#正式产物核验), then use the list to verify your archive and script. After installation, run `rollbook version` and check that it prints `rollbook v0.18.0 (8ba87cf)`.
 
 On Linux and macOS, run `ROLLBOOK_VERSION=v0.18.0 sh install.sh` to install under `~/.local/bin` or set `ROLLBOOK_INSTALL_DIR` to choose a destination. The script accepts only a version number. Omit the container image digest. On Windows, extract the matching archive. Installing the CLI replaces only the local binary and leaves the database unchanged. `rollbook version`, the sign-in screen, footer, `GET /api/version`, and MCP `initialize.serverInfo` report the same build version. The web UI shows the version for tagged builds and adds a short commit ID for main builds.
 
@@ -302,7 +302,11 @@ For direct HTTP testing only on a trusted network, set `ROLLBOOK_BIND_ADDR` to t
 
 ### Upgrade and rollback
 
-**The pinned GHCR image and multi-platform index digest will appear here once `v0.18.0` has been published and verified.** Both `linux/amd64` and `linux/arm64` use the same digest. Wait for the verification record in the [release notes](docs/release-notes-v0.18.0.md#正式产物核验) before upgrading. Pushing a tag only publishes images and the Release. Deployment is separate.
+Use the same [GHCR multi-platform index digest](docs/release-notes-v0.18.0.md#容器镜像) for `linux/amd64` and `linux/arm64`. Pushing a tag only publishes images and the Release. Deployment is separate.
+
+```text
+ghcr.io/cosmogao/rollbook:v0.18.0@sha256:b46d225391fbcb46ff56c6df7f1156acf5a0bfc83c2a43610218f34c9e503862
+```
 
 - **`v0.16.x / v0.17.0 → v0.18.0`** adds no database migrations. The SQLite schema stays at `022`. You still need to stop the service, take a cold snapshot and rehearse recovery as described below.
 - **`v0.15.0 → v0.16.x+`**, including a direct upgrade to `v0.18.0`, applies four irreversible, forward-only migrations on first startup (`018 → 022`). They run in order as `019_parts.sql`, `020_part_moves.sql`, `021_monitors.sql` (rebuilds `hosts` and runs `PRAGMA foreign_key_check` before commit) and `022_hardware_plans.sql`. Upgrades from older versions first apply any missing earlier migrations.
@@ -325,7 +329,7 @@ printf '%s\n' "$snapshot"
 
 1. Check the file lists. Encrypt and retain both archives together with the original Compose configuration, `.env`, environment variables, `ROLLBOOK_AUTH_PEPPER` or the file referenced by `ROLLBOOK_AUTH_PEPPER_FILE`, the secrets volume and identity-provider key material. The supplied Compose file uses `secrets/auth_pepper` and does not automatically pass through provider environment variables. A `full` YAML backup excludes encrypted provider credentials saved in the UI and cannot replace the cold snapshot.
 2. Restore a copy in isolation. Check ownership, permissions and sign-in policy. Rehearse the upgrade with the verified, pinned target image. From `v0.16.x` or `v0.17.0`, confirm the schema stays at `022`. From `v0.15.0`, rehearse `018 → 022`. Before and after the rehearsal, `PRAGMA integrity_check` should return `ok` and `PRAGMA foreign_key_check` should return no rows. Stop the upgrade if any check fails.
-3. After the rehearsal passes, set `ROLLBOOK_VERSION` in `.env` to `v0.18.0` followed by `@` and the verified multi-platform index digest, including its `sha256:` prefix. Run `docker compose pull rollbook && docker compose up -d`. Check `docker compose ps` and `/healthz`. Confirm that `/api/version` returns `version=v0.18.0` and that `commit` matches the first seven characters of the tagged commit ID. Verify web sign-in, existing assets and the backup directory. Avoid `main`, `latest` and `sha-*` in production.
+3. After the rehearsal passes, set `ROLLBOOK_VERSION=v0.18.0@sha256:b46d225391fbcb46ff56c6df7f1156acf5a0bfc83c2a43610218f34c9e503862` in `.env`. Run `docker compose pull rollbook && docker compose up -d`. Check `docker compose ps` and `/healthz`. Confirm that `/api/version` returns `version=v0.18.0` and `commit=8ba87cf`. Verify web sign-in, existing assets and the backup directory. Avoid `main`, `latest` and `sha-*` in production.
 
 **To roll back, stop the service and save the upgraded data separately.** Writes since the snapshot will not carry over automatically. Restore the pre-upgrade `/data` and `/backups` snapshots, configuration and keys as a set. Keep files from the newer database out of the restored volumes. Confirm the schema matches the original version, start the corresponding pinned official image and check health, version, sign-in and existing assets.
 
