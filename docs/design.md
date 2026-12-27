@@ -8,7 +8,15 @@
 
 ## 数据库与一致性
 
-通用清册对象统一存 `objects(id TEXT PRIMARY KEY, type TEXT, name TEXT, aliases_json TEXT, tags_json TEXT, status TEXT, source TEXT, confidence TEXT, verified_at, verified_by, rev INTEGER, created_at, created_by, updated_at, updated_by)`，再以 `id` 为主外键存以下类型表。时间统一 UTC RFC3339，JSON 字段校验为数组/对象，枚举按 issue 固定。`rev` 从 1 开始；修改时事务内执行 `UPDATE ... WHERE id=? AND rev=?`，影响 0 行返回 409，成功后加 1 并同事务写变更。创建需要唯一 ID，不接受客户端伪造审计字段。删除仅由网页用户批准提议后执行；外键采用 RESTRICT，先显式处理关联对象，避免级联误删。
+通用清册对象统一存 `objects(id TEXT PRIMARY KEY, type TEXT, name TEXT, aliases_json TEXT, tags_json TEXT, status TEXT, source TEXT, confidence TEXT, verified_at, verified_by, rev INTEGER, created_at, created_by, updated_at, updated_by)`，再以 `id` 为主外键存以下类型表。时间统一 UTC RFC3339，JSON 字段校验为数组/对象，枚举按 issue 固定。`rev` 从 1 开始；修改时事务内执行 `UPDATE ... WHERE id=? AND rev=?`，影响 0 行返回 409，成功后加 1 并同事务写变更。创建需要唯一 ID，不接受客户端伪造审计字段。删除由网页用户明确确认，Agent 提交的删除提议须经网页审批。外键采用 RESTRICT，先显式处理关联对象，避免级联误删。
+
+### 服务及附属记录的整批删除
+
+网页用户在详情中发起删除，先以 `POST /api/changes/delete-preview` 提交 `id, rev`。服务包含其端口、访问入口和版本，直接选择这三类对象时不向上查找服务。两种情况都递归纳入所有附属笔记。返回有序清单 `items`（不含笔记正文）、范围外的引用方 `blockers`，仅无阻塞时提供 `snapshot`。手工依赖、凭据引用、其他入口的反代链、上下文引用或清单中对象的待确认变更都会阻止删除。
+
+用户明确确认整份清单后，以 `POST /api/changes/delete-confirm` 提交 `id, rev, snapshot, reason`。两个接口都仅接受网页登录会话，沿用同源和 CSRF 校验。清单摘要用于检查并发变化，授权由会话决定。服务端在同一事务内重算范围、版本、创建和修改时间及自动依赖，发生冲突返回 409。按从叶到根的顺序删除，逐条清理搜索索引、记录原因和根对象 ID。自动依赖随所属记录清理，不计入用户记录数。任一步失败整批回滚。单条删除与 Agent 提议仍遵守原有引用检查。
+
+### 清册数据表
 
 | 表 | 主要字段及约束 |
 | --- | --- |

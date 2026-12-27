@@ -88,6 +88,40 @@ func (e Engine) admin(w http.ResponseWriter, r *http.Request, p auth.Principal) 
 	}
 	path := r.URL.Path
 	switch {
+	case path == "/api/changes/delete-preview" && r.Method == http.MethodPost:
+		var input struct {
+			ID  string `json:"id"`
+			Rev int64  `json:"rev"`
+		}
+		if err := decodeBody(w, r, &input); err != nil {
+			WriteError(w, err)
+			return
+		}
+		plan, err := e.Catalog.PreviewDelete(r.Context(), p, input.ID, input.Rev)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		WriteJSON(w, 200, plan)
+		return
+	case path == "/api/changes/delete-confirm" && r.Method == http.MethodPost:
+		var input struct {
+			ID       string `json:"id"`
+			Rev      int64  `json:"rev"`
+			Reason   string `json:"reason"`
+			Snapshot string `json:"snapshot"`
+		}
+		if err := decodeBody(w, r, &input); err != nil {
+			WriteError(w, err)
+			return
+		}
+		deleted, err := e.Catalog.DeleteGroup(r.Context(), p, input.ID, input.Rev, input.Snapshot, input.Reason)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		WriteJSON(w, 200, map[string]int{"deleted": deleted})
+		return
 	case path == "/api/changes/batch" && r.Method == http.MethodPost:
 		var input struct {
 			IDs    []string `json:"ids"`
