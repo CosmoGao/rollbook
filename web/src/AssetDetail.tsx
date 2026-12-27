@@ -1177,7 +1177,7 @@ function Detail(props: Props) {
       </details>
       {list('反向引用', detail?.referenced_by || [], (item) => `${t(types[item.type] || item.type)} · ${item.name}`)}
       {dialog === 'delete' && ['service', 'endpoint', 'port', 'version'].includes(object.type) ? (
-        <Modal title={t('删除') + ' ' + object.name} close={close} busy={busy}>
+        <Modal title={(en ? 'Delete' : '删除') + ' ' + object.name} close={close} busy={busy}>
           <DeleteGroupForm
             asset={object}
             api={api}

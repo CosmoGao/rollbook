@@ -231,8 +231,21 @@ export function DeleteGroupForm({ asset, types, api, busy, setBusy, close, onDel
           </div>
         )}
       </div>
-      <div className="modal-actions">
-        {plan && (
+      <div
+        className="modal-actions"
+        onClickCapture={(event) => {
+          // 切换步骤后，连击的后续点击不能激活新出现的按钮。键盘激活的 detail 为 0。
+          if (event.detail > 1) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
+      >
+        {!plan ? (
+          <Button key="preview" type="submit" loading={busy}>
+            {en ? 'Preview deletion' : '预览删除范围'}
+          </Button>
+        ) : (
           <Button
             type="button"
             variant="ghost"
@@ -243,14 +256,7 @@ export function DeleteGroupForm({ asset, types, api, busy, setBusy, close, onDel
             {en ? 'Back' : '返回'}
           </Button>
         )}
-        <Button ref={cancel} type="button" variant="outline" disabled={busy} onClick={close}>
-          {t('取消')}
-        </Button>
-        {!plan ? (
-          <Button key="preview" type="submit" loading={busy}>
-            {en ? 'Preview deletion' : '预览删除范围'}
-          </Button>
-        ) : (
+        {plan && (
           <Button
             key="confirm"
             type="button"
@@ -262,6 +268,9 @@ export function DeleteGroupForm({ asset, types, api, busy, setBusy, close, onDel
             {en ? `Permanently delete ${count}` : `永久删除 ${count} 条`}
           </Button>
         )}
+        <Button ref={cancel} type="button" variant="outline" disabled={busy} onClick={close}>
+          {t('取消')}
+        </Button>
       </div>
     </form>
   );

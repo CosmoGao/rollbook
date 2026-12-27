@@ -110,6 +110,46 @@ test('删除服务需确认最新范围，拦截共享引用，冲突后保留�
   }
 });
 
+test('原地双击预览只读取清单，另点永久删除才提交一次', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const [width, height] of [
+      [640, 360],
+      [320, 240],
+      [390, 320],
+      [1280, 320],
+      [1440, 900],
+    ]) {
+      const page = await browser.newPage({ locale: 'zh-CN', viewport: { width, height } });
+      const state = { calls: [] };
+      await open(page, state);
+      const preview = page.getByRole('button', { name: '预览删除范围' });
+      const confirm = page.getByRole('button', { name: '永久删除 9 条' });
+      const before = await preview.boundingBox();
+      const cancel = await page.getByRole('dialog').getByRole('button', { name: '取消' }).boundingBox();
+      await preview.dblclick({ delay: 120 });
+      await confirm.waitFor();
+      const after = await confirm.boundingBox();
+      assert.ok(
+        before.x + before.width <= after.x && after.x + after.width <= cancel.x,
+        JSON.stringify({ width, height, before, after, cancel })
+      );
+      // 即使连击的第二次点击落到危险按钮上，也必须等待独立确认。
+      await confirm.dispatchEvent('click', { detail: 2 });
+      assert.deepEqual(state.calls.map(([path]) => path), ['/api/changes/delete-preview']);
+      await confirm.click();
+      await page.getByText('已删除 9 条记录').waitFor();
+      assert.deepEqual(state.calls.map(([path]) => path), [
+        '/api/changes/delete-preview',
+        '/api/changes/delete-confirm',
+      ]);
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test('删除预览在浅深主题与窄屏可操作，取消不写入', async () => {
   const browser = await chromium.launch();
   try {
@@ -120,6 +160,7 @@ test('删除预览在浅深主题与窄屏可操作，取消不写入', async ()
       await open(page, state);
       await page.locator('.delete-group input').press('Enter');
       const confirm = page.getByRole('button', { name: '永久删除 9 条' });
+      const title = page.getByRole('dialog').locator('h2');
       await confirm.waitFor();
       for (const [width, height] of [
         [1440, 900],
@@ -127,6 +168,9 @@ test('删除预览在浅深主题与窄屏可操作，取消不写入', async ()
         [768, 1024],
         [390, 844],
         [320, 640],
+        [720, 450],
+        [640, 360],
+        [320, 240],
       ]) {
         await page.setViewportSize({ width, height });
         await page.evaluate(
@@ -140,18 +184,28 @@ test('删除预览在浅深主题与窄屏可操作，取消不写入', async ()
         );
         assert.ok(box.height >= (width < 768 ? 44 : 36));
         assert.ok(
+          await title.evaluate((el) => el.clientHeight >= parseFloat(getComputedStyle(el).lineHeight)),
+          `${theme} ${width}x${height} 标题不足一行`
+        );
+        assert.ok(
           await page.locator('.delete-content').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
         );
         if (process.env.ROLLBOOK_SCREENSHOT_DIR) {
           await page.screenshot({
-            path: path.join(process.env.ROLLBOOK_SCREENSHOT_DIR, 'delete-' + theme + '-' + width + '.png'),
+            path: path.join(process.env.ROLLBOOK_SCREENSHOT_DIR, `delete-${theme}-${width}x${height}.png`),
           });
         }
       }
+      const titleBox = await title.boundingBox();
+      const confirmBox = await confirm.boundingBox();
       await page.locator('summary').last().click();
-      await page.locator('.delete-content').evaluate((el) => {
+      const scrolled = await page.locator('.delete-content').evaluate((el) => {
         el.scrollTop = el.scrollHeight;
+        return el.scrollTop;
       });
+      assert.ok(scrolled > 0);
+      assert.deepEqual(await title.boundingBox(), titleBox);
+      assert.deepEqual(await confirm.boundingBox(), confirmBox);
       assert.ok(await page.locator('.delete-content').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => document.activeElement?.classList.contains('detail-more-trigger'));
@@ -174,6 +228,7 @@ test('single service deletion waits for the response and ignores repeated submis
     });
     const state = { calls: [], items: [app], wait: promise };
     await open(page, state);
+    assert.equal(await page.getByRole('dialog').locator('h2').textContent(), 'Delete ' + app.name);
     const input = page.locator('.delete-group input');
     await input.fill('   ');
     await input.press('Enter');
