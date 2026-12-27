@@ -2,6 +2,26 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 分类，依据各 Release、tag 区间和已合并 PR 编写。公开 Release 从 v0.3.0 开始；另有 `v0.0.1` tag，但无对应 Release。未发现 v0.1.0、v0.2.0 的发布证据，不为其编造条目。
 
+## [v0.18.0](https://github.com/CosmoGao/rollbook/releases/tag/v0.18.0)
+
+**待打 tag。** 以上 Release 链接在正式发布后生效。tag 指向的提交、GHCR 镜像摘要和 CLI 校验和将在发布并核验后通过独立 PR 补入[发布说明](docs/release-notes-v0.18.0.md)。推送 tag 仅发布镜像与 Release，不会自动升级现有实例。
+
+`v0.17.0..main` 中，[#102](https://github.com/CosmoGao/rollbook/pull/102)（`76f82be`）仅回写 [v0.17.0 正式产物证据](docs/release-notes-v0.17.0.md#正式产物核验)。本发布文档 PR 仅归档 `v0.18.0` 发布文档。两者均不计入本版新增功能或修复。
+
+### 新增
+
+- [#103](https://github.com/CosmoGao/rollbook/pull/103)（`2159628`）**预览并一键永久删除服务所属记录与多层笔记**。在网页「资产 → 服务 → 详情 → 更多 → 删除」填写原因并点击「预览删除范围」。服务端列出服务本身、所属端口、访问入口、版本及各层附属笔记。从端口、访问入口或版本详情发起时，仅包含该记录及其各层笔记，不向上删除服务。清单按资产分组显示名称、编号和状态，展开「笔记明细」可核对笔记编号与创建时间。
+- **防止误删**。预览与「永久删除 N 条」分列，忽略同一次连击的后续点击，提交期间防止重复操作。清单可独立滚动，右侧「取消」在显示预览时默认获得焦点。确认发生冲突时，弹窗清空过期清单、保留原因并聚焦错误提示，重新预览后焦点回到「取消」。
+- **仅限网页登录会话**。`POST /api/changes/delete-preview` 和 `POST /api/changes/delete-confirm` 沿用同源与 CSRF 校验，拒绝所有 API Key。手工依赖、其他入口的反代链、凭据引用、上下文引用或清单对象的待审提议都会阻止整批删除。仅无阻塞时预览才返回摘要 `snapshot`。
+- **整批提交与逐条审计**。明确确认「永久删除 N 条」后，服务端在同一事务内重算范围和摘要，并发变更导致冲突时返回 HTTP `409`。校验通过后清理自动依赖，从叶到根删除记录及搜索索引，逐条写入删除原因和根对象编号。任一步失败整批回滚。自动依赖不计入 N，宿主机、其他服务、共用网关和凭据均保留。功能 PR 同步更新了内嵌 `web/dist/`、[设计文档](docs/design.md#服务及附属记录的整批删除)和[中文](README.md#网页使用)、[英文](README.en.md#web-ui) README。
+
+### 升级与回退
+
+相对 `v0.17.0` **无新增数据库迁移**，最新迁移仍为 `022_hardware_plans.sql`。用户认证流程、pepper 与密钥方案、单条删除和 Agent 提议审批权限均未改变。从 `v0.15.0` 或更早版本跨版升级仍会执行 `018 → 022` 的四个不可逆前向迁移。**严禁用 `v0.15.0` 或更早镜像打开已迁移至 `022` 的数据库。**
+
+- 升级前停服并确认写入已停止。对完整 `/data`（含 SQLite 主库及现存的 `-wal`、`-shm`）与独立 `/backups` 分别做文件级冷快照，成套保留原配置、`.env`、`ROLLBOOK_AUTH_PEPPER` 或 `ROLLBOOK_AUTH_PEPPER_FILE` 指向的文件及身份源密钥材料，在隔离环境验证恢复。`full` YAML 不含页面加密保存的身份源凭据，不能替代冷快照。
+- [回退至 `v0.17.0`](docs/release-notes-v0.18.0.md#回退到-v0170) 时先停服并另存升级后数据，成套恢复升级前的冷快照、配置与密钥，再启动官方固定镜像 `ghcr.io/cosmogao/rollbook:v0.17.0@sha256:2750b7db16e514a597a8b970e8a09ed956d34e3c7dffec3ca62eca97ca16120b`。
+
 ## [v0.17.0](https://github.com/CosmoGao/rollbook/releases/tag/v0.17.0)
 
 附注标签（annotated tag）`v0.17.0` 的对象 SHA 为 `fd09a1f5b4e523d50f34823495d3a9224e485989`，解引用至 [`eabdc517b75b0b1214970935e1c321d777450865`](https://github.com/CosmoGao/rollbook/commit/eabdc517b75b0b1214970935e1c321d777450865)。[Build #51801573794](https://github.com/CosmoGao/rollbook/actions/runs/51801573794) 的 `test` 与 `publish` 均通过。[发布说明与核验记录](docs/release-notes-v0.17.0.md) 通过独立文档 PR 补入后续 `main`，原标签保持不变。推送 tag 仅发布镜像与 Release，不会自动升级现有实例。
