@@ -2,6 +2,12 @@
 
 Rollbook is a self-hosted service and asset catalog for homes and small businesses. Run it on a trusted network. The UI follows the browser language until you select English or Chinese; that choice is saved in the browser. See the [Chinese README](README.md), [changelog](CHANGELOG.md), and [release checklist](docs/releasing.md).
 
+## v0.18.0 Preview and permanently delete a service and its nested notes
+
+In the [web UI](#web-ui), review a service, its ports, endpoints, versions and nested notes, then delete them together with one confirmation. External references or pending proposals on any listed record block deletion. The preview and confirmation buttons appear in separate columns. If the list changes, preview it again.
+
+**Tag pending.** The [v0.18.0 release](https://github.com/CosmoGao/rollbook/releases/tag/v0.18.0) link will work after publication. There are no new database migrations since `v0.17.0`. Publishing does not upgrade existing instances automatically. See the [release notes](docs/release-notes-v0.18.0.md) and [Upgrade and rollback](#upgrade-and-rollback).
+
 ## v0.17.0 Batch asset verification with authorized evidence
 
 Trusted agents can verify sites, hosts and services in batches using an independent inventory or snapshot. Inspect the evidence summary in **Recent changes**. When a pending part move or hardware plan depends on the current host revision, Rollbook defers verification for that host so a person can still review the proposal. See [Batch verification by agents](#batch-verification-by-agents).
@@ -175,7 +181,11 @@ Overview surfaces pending proposals, assets needing verification, and new upstre
 
 **Assets** browses sites, devices & hosts, networks, services, and other types with live tab counts; hosts switch between table and guide-line tree views (and responsive cards on narrow screens), while site browsing uses hierarchy cards with separate detail and expand buttons. Asset create/edit forms group fields into **Basic information**, **Location & ownership**, and collapsible **Advanced settings** (housing editable auto-slugged technical IDs and JSON fields) with semantic `Required` tags. Asset details group deployment, dependencies, endpoints, versions, notes, and changes, placing destructive actions in a **More actions** menu; deactivating a host previews its impact on direct objects first.
 
-**Delete a service and its records together (main branch).** In **Assets → Services**, open a service and choose **More → Delete**. Enter a reason and select **Preview deletion**. Review the service, its ports, endpoints, versions and nested notes. Expand each group to see note IDs and timestamps. **Permanently delete N** removes the entire list in one irreversible operation. Starting from a port, endpoint or version includes only that record and its notes. External references and pending changes on the listed records block deletion. If the list changes, preview it again. To preserve the history of a retired service, mark it inactive.
+**Delete a service and its records together.** Only signed-in web users can preview or confirm a group deletion. All API keys are denied. To keep the service history, mark the service **Inactive**.
+
+1. In **Assets → Services**, open the service details and select **More → Deleted** to open the deletion dialog. Enter a reason and select **Preview deletion**. This step leaves all records intact.
+2. Check each asset’s name, ID and status. Expand **Note details** to see note IDs and creation times. The list includes the service, its ports, endpoints, versions and all nested notes. Starting from a port, endpoint or version includes only that record and its nested notes. Its parent service stays intact. The host, other services, shared gateways and credentials are always preserved.
+3. If deletion is blocked, resolve the listed manual dependencies, references from other endpoints’ proxy chains, credential or context references, or pending proposals. Then preview again. The preview puts focus on **Cancel** on the right. Select **Permanently delete N** to submit the whole group. **You cannot undo a successful deletion.** A conflict leaves the records intact and preserves your reason. Preview again before confirming.
 
 **Topology** provides layered Assets, Access path, and Impact views with site filtering and focus selection. Site cards size to their content (using a restrained scrollbar only when large sites overflow, without hijacking canvas zoom), and compact host/instance cards replace bulky full-width buttons. Clicking any site, host, instance, service, or endpoint node opens the right-side **Inspector Drawer** (adapting to a bottom sheet on narrow screens `<768px`) showing badges, site/parent links, copyable monospace IP or safe URL, direct child assets, and actions to open details, view access paths, view impact, or focus in topology.
 
@@ -185,9 +195,9 @@ Overview surfaces pending proposals, assets needing verification, and new upstre
 
 Hardware commands require a matching `v0.16.0+` CLI and server. Batch verification with evidence requires a matching `v0.17.0+` CLI and server.
 
-Download the archive for your platform (Linux, macOS or Windows on amd64 or arm64), `install.sh` and `SHA256SUMS` from the [v0.17.0 release](https://github.com/CosmoGao/rollbook/releases/tag/v0.17.0). All six archives and the installer passed checksum verification. Before installing, check the SHA-256 of `SHA256SUMS` against the [release notes](docs/release-notes-v0.17.0.md#cli-与安装脚本), then verify your archive and script against the list. After installation, `rollbook version` should print `rollbook v0.17.0 (eabdc51)`.
+**These installation steps apply once `v0.18.0` has been published and verified.** Download the archive for your platform (Linux, macOS or Windows on amd64 or arm64), `install.sh` and `SHA256SUMS` from the [v0.18.0 release](https://github.com/CosmoGao/rollbook/releases/tag/v0.18.0). Check the SHA-256 of `SHA256SUMS` against the [release notes](docs/release-notes-v0.18.0.md#正式产物核验), then use the list to verify your archive and script. After installation, run `rollbook version` and check that it reports `v0.18.0` and the short commit ID of the tagged commit.
 
-On Linux and macOS, run `ROLLBOOK_VERSION=v0.17.0 sh install.sh` to install under `~/.local/bin` or set `ROLLBOOK_INSTALL_DIR` to choose a destination. The script accepts only a version number. Omit the container image digest. On Windows, extract the matching archive. Installing the CLI replaces only the local binary and leaves the database unchanged. `rollbook version`, the sign-in screen, footer, `GET /api/version`, and MCP `initialize.serverInfo` report the same build version. The web UI shows the version for tagged builds and adds a short commit ID for main builds.
+On Linux and macOS, run `ROLLBOOK_VERSION=v0.18.0 sh install.sh` to install under `~/.local/bin` or set `ROLLBOOK_INSTALL_DIR` to choose a destination. The script accepts only a version number. Omit the container image digest. On Windows, extract the matching archive. Installing the CLI replaces only the local binary and leaves the database unchanged. `rollbook version`, the sign-in screen, footer, `GET /api/version`, and MCP `initialize.serverInfo` report the same build version. The web UI shows the version for tagged builds and adds a short commit ID for main builds.
 
 YAML backups use `schema_version: 1`; unsupported versions are rejected. Newer databases may not be readable by older binaries. Make a full file-level snapshot before upgrading. The CLI uses REST. Run `rollbook login` to enter a server URL and key without echoing the key; the profile is stored in the user config directory with mode `0600`. `rollbook --profile home login` creates another profile. `ROLLBOOK_URL` and `ROLLBOOK_KEY` override the chosen profile for a process. With no configured URL, it defaults to `http://127.0.0.1:8080`. `--output json|yaml|table` controls REST output; `export` always writes YAML. `rollbook completion bash|zsh|fish` generates shell completion.
 
@@ -292,14 +302,10 @@ For direct HTTP testing only on a trusted network, set `ROLLBOOK_BIND_ADDR` to t
 
 ### Upgrade and rollback
 
-Pin the GHCR image shown below. Both `linux/amd64` and `linux/arm64` use the same index digest. See the [platform digests and OCI labels](docs/release-notes-v0.17.0.md#容器镜像). Pushing a tag only publishes images and the Release. Deployment is separate.
+**The pinned GHCR image and multi-platform index digest will appear here once `v0.18.0` has been published and verified.** Both `linux/amd64` and `linux/arm64` use the same digest. Wait for the verification record in the [release notes](docs/release-notes-v0.18.0.md#正式产物核验) before upgrading. Pushing a tag only publishes images and the Release. Deployment is separate.
 
-```text
-ghcr.io/cosmogao/rollbook:v0.17.0@sha256:2750b7db16e514a597a8b970e8a09ed956d34e3c7dffec3ca62eca97ca16120b
-```
-
-- **`v0.16.x → v0.17.0`** adds no database migrations. The SQLite schema stays at `022`. You still need to stop the service, take a cold snapshot and rehearse recovery as described below.
-- **`v0.15.0 → v0.16.x+`**, including a direct upgrade to `v0.17.0`, applies four irreversible, forward-only migrations on first startup (`018 → 022`). They run in order as `019_parts.sql`, `020_part_moves.sql`, `021_monitors.sql` (rebuilds `hosts` and runs `PRAGMA foreign_key_check` before commit) and `022_hardware_plans.sql`. Upgrades from older versions first apply any missing earlier migrations.
+- **`v0.16.x / v0.17.0 → v0.18.0`** adds no database migrations. The SQLite schema stays at `022`. You still need to stop the service, take a cold snapshot and rehearse recovery as described below.
+- **`v0.15.0 → v0.16.x+`**, including a direct upgrade to `v0.18.0`, applies four irreversible, forward-only migrations on first startup (`018 → 022`). They run in order as `019_parts.sql`, `020_part_moves.sql`, `021_monitors.sql` (rebuilds `hosts` and runs `PRAGMA foreign_key_check` before commit) and `022_hardware_plans.sql`. Upgrades from older versions first apply any missing earlier migrations.
 
 **Never open a database migrated to `022` with `v0.15.0` or an earlier image. Never let two versions share a database.**
 
@@ -318,11 +324,12 @@ printf '%s\n' "$snapshot"
 ```
 
 1. Check the file lists. Encrypt and retain both archives together with the original Compose configuration, `.env`, environment variables, `ROLLBOOK_AUTH_PEPPER` or the file referenced by `ROLLBOOK_AUTH_PEPPER_FILE`, the secrets volume and identity-provider key material. The supplied Compose file uses `secrets/auth_pepper` and does not automatically pass through provider environment variables. A `full` YAML backup excludes encrypted provider credentials saved in the UI and cannot replace the cold snapshot.
-2. Restore a copy in isolation. Check ownership, permissions and sign-in policy. Rehearse the upgrade with the verified, pinned target image. From `v0.16.x`, confirm the schema stays at `022`. From `v0.15.0`, rehearse `018 → 022`. Before and after the rehearsal, `PRAGMA integrity_check` should return `ok` and `PRAGMA foreign_key_check` should return no rows. Stop the upgrade if any check fails.
-3. After the rehearsal passes, set `ROLLBOOK_VERSION` in `.env` to `v0.17.0` followed by `@` and the verified multi-platform index digest, including its `sha256:` prefix. Run `docker compose pull rollbook && docker compose up -d`. Check `docker compose ps` and `/healthz`. Confirm that `/api/version` returns `version=v0.17.0` and `commit=eabdc51`. Verify web sign-in, existing assets and the backup directory. Avoid `main`, `latest` and `sha-*` in production.
+2. Restore a copy in isolation. Check ownership, permissions and sign-in policy. Rehearse the upgrade with the verified, pinned target image. From `v0.16.x` or `v0.17.0`, confirm the schema stays at `022`. From `v0.15.0`, rehearse `018 → 022`. Before and after the rehearsal, `PRAGMA integrity_check` should return `ok` and `PRAGMA foreign_key_check` should return no rows. Stop the upgrade if any check fails.
+3. After the rehearsal passes, set `ROLLBOOK_VERSION` in `.env` to `v0.18.0` followed by `@` and the verified multi-platform index digest, including its `sha256:` prefix. Run `docker compose pull rollbook && docker compose up -d`. Check `docker compose ps` and `/healthz`. Confirm that `/api/version` returns `version=v0.18.0` and that `commit` matches the first seven characters of the tagged commit ID. Verify web sign-in, existing assets and the backup directory. Avoid `main`, `latest` and `sha-*` in production.
 
 **To roll back, stop the service and save the upgraded data separately.** Writes since the snapshot will not carry over automatically. Restore the pre-upgrade `/data` and `/backups` snapshots, configuration and keys as a set. Keep files from the newer database out of the restored volumes. Confirm the schema matches the original version, start the corresponding pinned official image and check health, version, sign-in and existing assets.
 
+- For [`v0.17.0`](docs/release-notes-v0.17.0.md#容器镜像) (`022`), use `ghcr.io/cosmogao/rollbook:v0.17.0@sha256:2750b7db16e514a597a8b970e8a09ed956d34e3c7dffec3ca62eca97ca16120b`.
 - For [`v0.16.1`](docs/release-notes-v0.16.1.md#容器镜像) (`022`), use `ghcr.io/cosmogao/rollbook:v0.16.1@sha256:289651388355fa7f4d95d0d7a74b0d83f84cc7bceb7d476a4e10fb12aea4b192`.
 - For `v0.16.0` (`022`), use `ghcr.io/cosmogao/rollbook:v0.16.0@sha256:55388cc902970f6cde1fac6d486d0ab588222b94787793a2edc6252e6de98156`.
 - For `v0.15.0` (`018`), use `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`.

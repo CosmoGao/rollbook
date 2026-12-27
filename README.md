@@ -2,6 +2,12 @@
 
 Rollbook 是面向家庭与小企业的自建服务和资产清册。请只在可信内网运行。英文说明见 [README.en.md](README.en.md)，版本变化见 [CHANGELOG.md](CHANGELOG.md)，发版检查见 [docs/releasing.md](docs/releasing.md)。
 
+## v0.18.0 预览并一键永久删除服务及多层笔记
+
+在[网页详情](#网页使用)中，先核对服务、所属端口、访问入口、版本及各层笔记，确认后即可一次永久删除。清单内的记录有外部引用或待审提议时，系统会阻止删除。预览和确认按钮分列，清单变化后必须重新预览。
+
+**待打 tag。** [v0.18.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.18.0) 链接在正式发布后生效。相对 `v0.17.0` 无新增数据库迁移，发布不会自动升级现有实例。详见[发布说明](docs/release-notes-v0.18.0.md)和[升级和回退](#升级和回退)。
+
 ## v0.17.0 Agent 按授权证据批量核实资产
 
 可信 Agent 可以从独立清单或快照取证，批量核实站点、主机和服务。在「最近变更」可查看比对依据。待审配件流转或硬件计划依赖主机当前版本时，系统暂缓该主机的核实，保留提议供人工审批。见[使用方法](#agent-批量核实资产)。
@@ -183,7 +189,11 @@ CLI 使用与服务端相同的 REST API。首次运行 `rollbook login`，依�
 
 「资产」按类型带数量标签浏览站点、设备与主机、网段、服务等；主机支持列表与结构导轨树切换（窄屏自动转为卡片行），站点视图展示卡片层级（点击正文打开详情，独立按钮展开下级）。新建/编辑资产表单分为「基本信息」「位置与归属」「进阶设置」三段分组，技术 `ID` 降级至进阶设置并支持自动生成与手动修改。资产详情展示部署与依赖、访问入口、版本、笔记与变更记录，危险操作收进「更多操作」溢出菜单；主机停用前先预览影响，选项仅作用于当前主机的直接对象。
 
-**一并删除服务及关联记录（主干）**　在「资产 → 服务」打开详情，选择「更多 → 删除」，填写原因并点「预览删除范围」。核对服务、所属端口、访问入口、版本和各层笔记的总数，展开笔记可查看编号和时间。点击「永久删除 N 条」会一次删除清单内的全部记录，无法撤销。单独从端口、入口或版本发起时，仅处理该记录及其笔记。外部引用或相关待确认提议会阻止整批删除。清单变化后需要重新预览。只想保留历史并标记下线时，请改为停用。
+**一并删除服务及关联记录**　仅限网页登录会话，所有 API Key 均无法预览或确认整批删除。若要保留历史，请将服务标记为「停用」。
+
+1. 在「资产 → 服务」打开服务详情，选择「更多 → 删除」（英文菜单显示为「More → Deleted」）。填写原因，点击「预览删除范围」。这一步不会删除记录。
+2. 按资产核对名称、编号和状态，展开「笔记明细」查看笔记编号与创建时间。服务清单包括服务本身、所属端口、访问入口、版本及各层笔记。从端口、访问入口或版本详情发起时，只包含该记录及其各层笔记，所属服务保留。宿主机、其他服务、共用网关和凭据均保留。
+3. 如有阻塞，先处理清单列出的手工依赖、其他入口的反代链、凭据或上下文引用及待审提议，再重新预览。预览时焦点默认在右侧「取消」。点击「永久删除 N 条」才会提交整批删除，**成功后无法撤销**。发生冲突时，本次不删除任何记录，弹窗保留原因，请重新预览。
 
 「拓扑」提供资产分层、访问链与影响面三视图，支持站点筛选与聚焦对象。站点卡片按内容自适应尺寸（仅超大站点溢出时显示细滚动条且不误触画布缩放），主机与实例以紧凑节点卡片呈现；点击任意站点、主机、实例、服务或入口节点即可在画布右侧滑出检视抽屉（Inspector Drawer，窄屏 `<768px` 自适应为底部抽屉），查看类型与类别徽标、所属站点/宿主、可一键复制的等宽 IP、安全访问 URL 与直接子资产，并直达资产详情、访问链、影响面或拓扑聚焦。
 
@@ -193,9 +203,9 @@ CLI 使用与服务端相同的 REST API。首次运行 `rollbook login`，依�
 
 硬件命令需要配套的 `v0.16.0+` CLI 和服务端，Agent 证据批量核实命令需要配套的 `v0.17.0+` CLI 和服务端。
 
-从 [v0.17.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.17.0) 下载对应平台的归档（Linux、macOS 或 Windows，amd64 或 arm64）、`install.sh` 与 `SHA256SUMS`。六个归档与安装脚本均已通过校验。安装前先对照[发布说明](docs/release-notes-v0.17.0.md#cli-与安装脚本)核对清单自身的 SHA-256，再按清单校验所用归档和脚本。安装后运行 `rollbook version`，应输出 `rollbook v0.17.0 (eabdc51)`。
+**以下安装步骤在 `v0.18.0` 正式发布并核验后生效。** 从 [v0.18.0 Release](https://github.com/CosmoGao/rollbook/releases/tag/v0.18.0) 下载对应平台的归档（Linux、macOS 或 Windows，amd64 或 arm64）、`install.sh` 与 `SHA256SUMS`。先对照[发布说明](docs/release-notes-v0.18.0.md#正式产物核验)核对 `SHA256SUMS` 自身的 SHA-256，再按清单校验归档与脚本。安装后运行 `rollbook version`，核对版本为 `v0.18.0`，短提交号与正式 tag 指向的提交一致。
 
-Linux 和 macOS 用户可运行 `ROLLBOOK_VERSION=v0.17.0 sh install.sh`，默认安装到 `~/.local/bin`，可用 `ROLLBOOK_INSTALL_DIR` 调整目录。安装脚本只接受版本号，不要附加容器镜像摘要。Windows 用户请解压对应的归档。安装 CLI 只替换本机二进制，不更改数据库。`rollbook version`、网页登录页、登录后的页脚、`GET /api/version` 与 MCP `initialize.serverInfo` 使用同一构建版本。网页中 tag 显示版本号，main 显示版本号和短提交号。
+Linux 和 macOS 用户可运行 `ROLLBOOK_VERSION=v0.18.0 sh install.sh`，默认安装到 `~/.local/bin`，可用 `ROLLBOOK_INSTALL_DIR` 调整目录。安装脚本只接受版本号，不要附加容器镜像摘要。Windows 用户请解压对应的归档。安装 CLI 只替换本机二进制，不更改数据库。`rollbook version`、网页登录页、登录后的页脚、`GET /api/version` 与 MCP `initialize.serverInfo` 使用同一构建版本。网页中 tag 显示版本号，main 显示版本号和短提交号。
 
 YAML 备份当前使用 `schema_version: 1`。导入仅接受程序支持的 schema 版本；新版若提高 schema 版本，会先提供升级路径，不承诺新版 YAML 能由旧程序导入。数据库在启动时执行向前迁移；不承诺降级读取已迁移数据库，升级前须保留完整文件级快照。完整回退流程见下文“升级和回退”。
 
@@ -318,14 +328,10 @@ docker compose exec rollbook rollbook bootstrap-user owner
 
 ### 升级和回退
 
-请固定以下 GHCR 多架构镜像。`linux/amd64` 与 `linux/arm64` 共用同一个 index 摘要，详见[各平台摘要与 OCI 标签](docs/release-notes-v0.17.0.md#容器镜像)。推送 tag 只发布镜像和 Release，不会自动部署。
+**待 `v0.18.0` 正式发布并核验后，在此补入 GHCR 固定镜像及多架构 index 摘要。** `linux/amd64` 和 `linux/arm64` 共用该摘要。请等[发布说明](docs/release-notes-v0.18.0.md#正式产物核验)公布核验结果后再升级。推送 tag 仅发布镜像与 Release，不会自动部署。
 
-```text
-ghcr.io/cosmogao/rollbook:v0.17.0@sha256:2750b7db16e514a597a8b970e8a09ed956d34e3c7dffec3ca62eca97ca16120b
-```
-
-- **`v0.16.x → v0.17.0`** 无新增数据库迁移，SQLite 数据库版本保持 `022`。仍须按下文停服冷备并演练恢复。
-- **`v0.15.0 → v0.16.x+`**（含直接升级至 `v0.17.0`）首次启动依次执行四个不可逆的前向迁移（`018 → 022`），分别是 `019_parts.sql`、`020_part_moves.sql`、`021_monitors.sql`（重建 `hosts`，提交前执行 `PRAGMA foreign_key_check`）和 `022_hardware_plans.sql`。从更早版本升级时还会先补齐缺失的迁移。
+- **`v0.16.x / v0.17.0 → v0.18.0`** 无新增数据库迁移，SQLite 数据库版本保持 `022`。仍须按下文停服冷备并演练恢复。
+- **`v0.15.0 → v0.16.x+`**（含直接升级至 `v0.18.0`）首次启动依次执行四个不可逆的前向迁移（`018 → 022`），分别是 `019_parts.sql`、`020_part_moves.sql`、`021_monitors.sql`（重建 `hosts`，提交前执行 `PRAGMA foreign_key_check`）和 `022_hardware_plans.sql`。从更早版本升级时还会先补齐缺失的迁移。
 
 **禁止用 `v0.15.0` 或更早镜像打开已迁移至 `022` 的数据库，也不要让新旧版本共用同一库。**
 
@@ -344,11 +350,12 @@ printf '%s\n' "$snapshot"
 ```
 
 1. 复核清单。将两卷归档、原 Compose 配置、`.env`、环境变量、`ROLLBOOK_AUTH_PEPPER` 或 `ROLLBOOK_AUTH_PEPPER_FILE` 指向的文件、密钥卷和身份源密钥材料成套加密保存。默认 Compose 使用 `secrets/auth_pepper`，不会自动转发身份源环境变量。`full` YAML 不含页面加密保存的身份源凭据，不能替代冷快照。
-2. 在隔离环境恢复副本，检查属主、权限和登录策略。用已核验的目标固定镜像演练升级。从 `v0.16.x` 升级应保持 `022`，从 `v0.15.0` 升级须演练 `018 → 022`。演练前后均应满足 `PRAGMA integrity_check` 返回 `ok`、`PRAGMA foreign_key_check` 无结果。任一检查失败即停止升级。
-3. 演练通过后，将 `.env` 中的 `ROLLBOOK_VERSION` 设为已核验的 `v0.17.0` 版本号和多架构 index 摘要（以 `@` 连接，保留摘要的 `sha256:` 前缀）。执行 `docker compose pull rollbook && docker compose up -d`。核对 `docker compose ps` 和 `/healthz`，确认 `/api/version` 返回 `version=v0.17.0`、`commit=eabdc51`。复核网页登录、存量资产和备份目录。生产环境不用 `main`、`latest` 或 `sha-*`。
+2. 在隔离环境恢复副本，检查属主、权限和登录策略。用已核验的目标固定镜像演练升级。从 `v0.16.x` 或 `v0.17.0` 升级应保持 `022`，从 `v0.15.0` 升级须演练 `018 → 022`。演练前后均应满足 `PRAGMA integrity_check` 返回 `ok`、`PRAGMA foreign_key_check` 无结果。任一检查失败即停止升级。
+3. 演练通过后，将 `.env` 中的 `ROLLBOOK_VERSION` 设为已核验的 `v0.18.0` 版本号和多架构 index 摘要（以 `@` 连接，保留摘要的 `sha256:` 前缀）。执行 `docker compose pull rollbook && docker compose up -d`。核对 `docker compose ps` 和 `/healthz`，确认 `/api/version` 返回 `version=v0.18.0`，`commit` 与正式 tag 指向的提交前 7 位一致。复核网页登录、存量资产和备份目录。生产环境不用 `main`、`latest` 或 `sha-*`。
 
 **回退时先停服并另存升级后的数据。** 快照之后的写入不会自动保留。成套恢复升级前的 `/data` 和 `/backups` 冷快照、原配置与密钥，避免混入新库文件。按升级前的版本核对数据库，启动对应的官方固定镜像，再复核健康、版本、登录和存量资产。
 
+- 回退至 [`v0.17.0`](docs/release-notes-v0.17.0.md#容器镜像)（`022`）使用 `ghcr.io/cosmogao/rollbook:v0.17.0@sha256:2750b7db16e514a597a8b970e8a09ed956d34e3c7dffec3ca62eca97ca16120b`。
 - 回退至 [`v0.16.1`](docs/release-notes-v0.16.1.md#容器镜像)（`022`）使用 `ghcr.io/cosmogao/rollbook:v0.16.1@sha256:289651388355fa7f4d95d0d7a74b0d83f84cc7bceb7d476a4e10fb12aea4b192`。
 - 回退至 `v0.16.0`（`022`）使用 `ghcr.io/cosmogao/rollbook:v0.16.0@sha256:55388cc902970f6cde1fac6d486d0ab588222b94787793a2edc6252e6de98156`。
 - 回退至 `v0.15.0`（`018`）使用 `ghcr.io/cosmogao/rollbook:v0.15.0@sha256:799f491e33adf5dd00370ce89511ba619248c94e297f099fd887edf68eb3c6f6`。
