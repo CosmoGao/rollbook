@@ -92,7 +92,10 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
           field.expected ? ' (' + t('期望：') + field.expected + ')' : ''
         }${field.references?.length ? '; ' + t('引用方：') + field.references.join(', ') : ''}`
     );
-    throw Object.assign(new Error(t(fields.join('\n') || data.message || `请求失败 (${response.status})`)), { fields: data.fields });
+    throw Object.assign(new Error(t(fields.join('\n') || data.message || `请求失败 (${response.status})`)), {
+      fields: data.fields,
+      status: response.status,
+    });
   }
   return data as T;
 }

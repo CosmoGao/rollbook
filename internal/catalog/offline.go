@@ -389,17 +389,8 @@ func (s Service) DeleteAsset(ctx context.Context, p auth.Principal, id string, r
 	if e = referencedBy(ctx, tx, id); e != nil {
 		return e
 	}
-	if _, e = tx.ExecContext(ctx, `DELETE FROM search_documents WHERE object_id=?`, id); e != nil {
-		return e
-	}
-	if _, e = tx.ExecContext(ctx, `DELETE FROM `+tables[o.Type]+` WHERE id=?`, id); e != nil {
-		return e
-	}
-	if _, e = tx.ExecContext(ctx, `DELETE FROM objects WHERE id=? AND rev=?`, id, rev); e != nil {
-		return e
-	}
-	_, e = audit.AppendTx(ctx, tx, audit.Entry{ObjectID: id, ObjectType: o.Type, Action: "delete", Diff: map[string]any{"name": o.Name}, Actor: p, Via: "web", Reason: reason, State: "已生效", BaseRev: rev})
-	if e != nil {
+	item := DeleteItem{ID: id, Type: o.Type, Name: o.Name, Rev: rev}
+	if e = deleteWebObject(ctx, tx, p, item, reason, ""); e != nil {
 		return e
 	}
 	return tx.Commit()

@@ -7,6 +7,7 @@ import DOMPurify from 'dompurify';
 import { deviceStatus, monitorLabel } from './monitor-fields';
 import { MonitorRows } from './Monitor';
 import { HostParts } from './PartMoves';
+import { DeleteGroupForm } from './DeleteGroupForm';
 import { Button } from './components/ui/button';
 import { Badge, StatusBadge } from './components/ui/badge';
 import { CopyButton } from './components/ui/copy-button';
@@ -130,10 +131,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Modal({
   title,
   close,
+  busy,
   children,
 }: {
   title: string;
   close: () => void;
+  busy: boolean;
   children: React.ReactNode;
 }) {
   const en = document.documentElement.lang.startsWith('en');
@@ -141,13 +144,19 @@ function Modal({
     <Dialog.Root
       open
       onOpenChange={(open) => {
-        if (!open) close();
+        if (!open && !busy) close();
       }}
     >
       <Dialog.Portal>
         <Dialog.Overlay className="modal-backdrop" />
-        <Dialog.Content className="modal radix-modal">
-          <Dialog.Close className="modal-close" aria-label={en ? 'Close' : '关闭'}>
+        <Dialog.Content
+          className="modal radix-modal"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            document.querySelector<HTMLButtonElement>('.detail-more-trigger')?.focus();
+          }}
+        >
+          <Dialog.Close disabled={busy} className="modal-close" aria-label={en ? 'Close' : '关闭'}>
             ×
           </Dialog.Close>
           <Dialog.Title asChild>
@@ -1167,7 +1176,19 @@ function Detail(props: Props) {
         })}
       </details>
       {list('反向引用', detail?.referenced_by || [], (item) => `${t(types[item.type] || item.type)} · ${item.name}`)}
-      {dialog && (
+      {dialog === 'delete' && ['service', 'endpoint', 'port', 'version'].includes(object.type) ? (
+        <Modal title={(en ? 'Delete' : '删除') + ' ' + object.name} close={close} busy={busy}>
+          <DeleteGroupForm
+            asset={object}
+            api={api}
+            types={types}
+            busy={busy}
+            setBusy={setBusy}
+            close={close}
+            onDeleted={() => navigate(object.type === 'service' ? 'services' : 'assets')}
+          />
+        </Modal>
+      ) : dialog && (
         <Modal
           title={
             t(
@@ -1182,6 +1203,7 @@ function Detail(props: Props) {
             ) + (dialog === 'delete' ? ' ' + object.name : '')
           }
           close={close}
+          busy={busy}
         >
           <form
             onSubmit={(event) => {
